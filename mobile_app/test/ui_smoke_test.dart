@@ -145,6 +145,40 @@ void main() {
     }
   });
 
+  // BUG 4: the bar of an internship the student already applied for stretched over the whole page.
+  for (final dark in [false, true]) {
+    testWidgets('applied internship: normal bar, status chip, View application (dark: $dark)', (t) async {
+      final auth = await loggedIn(t, 'student2@internship.so');
+      final apps = (await t.runAsync(Repo.myApplications))!;
+      final a = apps.firstWhere((x) => x.status == 'interview');
+      await pumpApp(
+        t,
+        auth,
+        InternshipDetailScreen(
+          initial: Internship(id: a.internshipId, companyId: 0, categoryId: 0, title: a.internshipTitle),
+          heroTag: 'x',
+        ),
+        dark: dark,
+      );
+      await wait(t, 1500);
+      final view = find.text('View application');
+      expect(view, findsOneWidget);
+      expect(find.textContaining('Applied ·'), findsNothing);
+      // bar keeps its natural height and the internship info stays visible above it
+      final bar = t.getRect(find.ancestor(of: view, matching: find.byType(SafeArea)).first);
+      expect(bar.height, lessThan(160));
+      expect(find.text(a.internshipTitle), findsWidgets);
+      await t.scrollUntilVisible(find.text('Deadline'), 150, scrollable: find.byType(Scrollable).first);
+      expect(find.text('Deadline'), findsOneWidget);
+      expect(find.text(a.companyName), findsWidgets);
+      await t.tap(view);
+      await wait(t, 1500);
+      expect(find.byType(StudentApplicationScreen), findsOneWidget);
+      expect(find.byType(InterviewCard), findsOneWidget);
+      await unmount(t);
+    });
+  }
+
   testWidgets('login + register steppers render on small phone', (t) async {
     SharedPreferences.setMockInitialValues({'use_mock_data': true});
     await ServerConfig.load(); // tests run on the in-memory mock

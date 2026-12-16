@@ -69,6 +69,14 @@ Resume from the first unticked item. Source of truth: `docs/SPEC.md`.
 - [x] **Coordinator Announcements.** Role drawer entry + dashboard "Manage" link (list, create / edit / pin / delete,
       optional image); students and companies keep the drawer entry (read only) and the Home banner.
 
+- [x] **BUG 4 – broken full-height "Applied · Interview" card (17 Dec 2026).** It was the sticky bottom bar of
+      Internship Detail: a `Container(alignment: center)` inside the bar's Row took the whole screen height and hid the
+      internship. New bar keeps its natural height: "Your application" + coloured `StatusChip` + **View application**
+      (new `StudentApplicationScreen`: GET /applications/{id} → same card as Applications: timeline, interview card,
+      withdraw); can't-apply reasons in a compact bar; Save = bookmark icon top-right in the app bar only. Internship info
+      (category icon, title, company + logo, location, deadline) stays visible. Explore / Category / Saved cards already
+      use `StatusChip`. Test: `ui_smoke_test` "applied internship" (360 px, text ×1.3, light + dark).
+
 ## Automated workflow test (real API)
 `bash mobile_app/tools/api_workflow_test.sh` (Git Bash; Apache + MySQL running). It snapshots the DB, runs the steps below
 with curl, then deletes every row and uploaded file it created and restores the seed accounts' photos.
@@ -118,6 +126,7 @@ Before: XAMPP Apache + MySQL on; phone on the same Wi-Fi; Login → "Server: …
 
 **All roles**
 - [ ] After every action (add / edit / delete / approve / block / upload) the screen updates at once, and the list or dashboard behind it is already updated when going back
+- [ ] Student with an application (e.g. Interview) → internship detail: normal bottom bar, coloured status chip, "View application" opens the application
 - [ ] Dates of new rows (applications, reports, announcements, notifications) show the phone's local time
 - [ ] Register a new student and a new company (pending banner) → coordinator verifies → they can act
 - [ ] Settings → Server URL → wrong IP → Test connection shows a clear error; Demo mode switch works offline

@@ -11,6 +11,7 @@ import '../../widgets/cards.dart';
 import '../../widgets/common.dart';
 import '../../widgets/media.dart';
 import '../profiles/company_profile_screen.dart';
+import 'applications_tab.dart';
 import 'apply_sheet.dart';
 import '../../services/data_sync.dart';
 
@@ -82,10 +83,16 @@ class _InternshipDetailScreenState extends State<InternshipDetailScreen> with Au
     }
   }
 
+  Future<void> _openApplication() async {
+    final id = _i.myApplicationId;
+    if (id == null) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => StudentApplicationScreen(id: id)));
+    _changed = true; // e.g. withdrawn there
+  }
+
   /// Why the student cannot apply (null = can apply).
   String? _blockReason(AppUser user) {
     if (user.isPending) return 'Your account is not verified yet';
-    if (_i.hasActiveApplication) return 'Applied · ${statusLabel(_i.myApplicationStatus!)}';
     if (!_i.isOpen) return 'This internship is closed';
     if (_i.isExpired) return 'The application deadline has passed';
     return null;
@@ -280,7 +287,8 @@ class _InternshipDetailScreenState extends State<InternshipDetailScreen> with Au
             ],
           ),
         ),
-        // sticky Save + Apply bar
+        // sticky action bar — always its natural height (never stretches over the page).
+        // Save lives in the app bar (top-right bookmark).
         bottomNavigationBar: !user.isStudent
             ? null
             : SafeArea(
@@ -292,65 +300,83 @@ class _InternshipDetailScreenState extends State<InternshipDetailScreen> with Au
                     border: Border(top: BorderSide(color: cs.outlineVariant)),
                     boxShadow: softShadow(context),
                   ),
-                  child: Row(
-                    children: [
-                      Bouncy(
-                        child: OutlinedButton(
-                          onPressed: _saving ? null : _toggleSave,
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(52, 52),
-                            padding: EdgeInsets.zero,
-                            side: BorderSide(color: _i.isSaved ? cs.secondary : cs.outline),
-                          ),
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 250),
-                            transitionBuilder: (w, a) => ScaleTransition(scale: a, child: w),
-                            child: Icon(
-                              _i.isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-                              key: ValueKey(_i.isSaved),
-                              color: _i.isSaved ? cs.secondary : cs.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: reason == null
-                            ? LoadingButton(
-                                label: _i.myApplicationStatus == 'withdrawn' ? 'Apply again' : 'Apply now',
-                                icon: Icons.send_rounded,
-                                loading: _loading,
-                                onPressed: _apply,
-                              )
-                            : Container(
-                                constraints: const BoxConstraints(minHeight: 52),
-                                alignment: Alignment.center,
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
-                                decoration: BoxDecoration(
-                                  color: cs.surfaceContainer,
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.info_outline_rounded, size: 18, color: cs.onSurfaceVariant),
-                                    const SizedBox(width: 6),
-                                    Flexible(
-                                      child: Text(reason,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          textAlign: TextAlign.center,
-                                          style:
-                                              TextStyle(color: cs.onSurfaceVariant, fontWeight: FontWeight.w600, fontSize: 13)),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                      ),
-                    ],
-                  ),
+                  child: _i.hasActiveApplication
+                      ? _AppliedBar(status: _i.myApplicationStatus!, onView: _openApplication)
+                      : reason == null
+                          ? LoadingButton(
+                              label: _i.myApplicationStatus == 'withdrawn' ? 'Apply again' : 'Apply now',
+                              icon: Icons.send_rounded,
+                              loading: _loading,
+                              onPressed: _apply,
+                            )
+                          : _BlockedBar(reason: reason),
                 ),
               ),
+      ),
+    );
+  }
+}
+
+/// Bottom bar when the student already applied: coloured status chip + "View application".
+class _AppliedBar extends StatelessWidget {
+  final String status;
+  final VoidCallback onView;
+  const _AppliedBar({required this.status, required this.onView});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Your application', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            StatusChip(status),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton.icon(
+                // the theme's full-width minimum size cannot be used inside a Row
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 46), padding: const EdgeInsets.symmetric(horizontal: 12)),
+                onPressed: onView,
+                icon: const Icon(Icons.assignment_outlined, size: 18),
+                label: const Text('View application', maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Bottom bar when the student cannot apply (not verified, closed, deadline passed).
+class _BlockedBar extends StatelessWidget {
+  final String reason;
+  const _BlockedBar({required this.reason});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 52),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(color: cs.surfaceContainer, borderRadius: BorderRadius.circular(14)),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.info_outline_rounded, size: 18, color: cs.onSurfaceVariant),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(reason,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: cs.onSurfaceVariant, fontWeight: FontWeight.w600, fontSize: 13)),
+          ),
+        ],
       ),
     );
   }

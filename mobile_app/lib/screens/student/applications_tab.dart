@@ -123,7 +123,7 @@ class _ApplicationsTabState extends State<ApplicationsTab> with AutoRefresh {
           : ListView.builder(
               padding: const EdgeInsets.all(16),
               itemCount: list.length,
-              itemBuilder: (_, i) => _ApplicationCard(
+              itemBuilder: (_, i) => ApplicationCard(
                 app: list[i],
                 onOpen: () => _openInternship(list[i]),
                 onWithdraw: () => _withdraw(list[i]),
@@ -134,12 +134,14 @@ class _ApplicationsTabState extends State<ApplicationsTab> with AutoRefresh {
   }
 }
 
-class _ApplicationCard extends StatelessWidget {
+/// One application of the student: internship, status chip, timeline, interview card, withdraw.
+class ApplicationCard extends StatelessWidget {
   final Application app;
-  final VoidCallback onOpen;
+  final VoidCallback? onOpen;
   final VoidCallback onWithdraw;
   final VoidCallback onGoInternship;
-  const _ApplicationCard({required this.app, required this.onOpen, required this.onWithdraw, required this.onGoInternship});
+  const ApplicationCard(
+      {super.key, required this.app, required this.onOpen, required this.onWithdraw, required this.onGoInternship});
 
   @override
   Widget build(BuildContext context) {
@@ -368,6 +370,69 @@ class _Timeline extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// "View application" (student): one application, opened from the internship detail bar.
+class StudentApplicationScreen extends StatefulWidget {
+  final int id;
+  const StudentApplicationScreen({super.key, required this.id});
+
+  @override
+  State<StudentApplicationScreen> createState() => _StudentApplicationScreenState();
+}
+
+class _StudentApplicationScreenState extends State<StudentApplicationScreen> with AutoRefresh {
+  late Future<Application> _future = Repo.application(widget.id);
+
+  @override
+  Future<void> reloadData() async {
+    final f = Repo.application(widget.id);
+    setState(() {
+      _future = f;
+    });
+    try {
+      await f;
+    } catch (_) {}
+  }
+
+  Future<void> _withdraw(Application a) async {
+    final ok = await confirm(
+      context,
+      'Withdraw application?',
+      'Are you sure you want to withdraw your application for "${a.internshipTitle}"? You can apply again later while it is still open.',
+      destructive: true,
+      confirmLabel: 'Withdraw',
+      icon: Icons.undo_rounded,
+    );
+    if (!ok || !mounted) return;
+    if (await runAction(context, () => Repo.withdraw(a.id))) refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('My application')),
+      body: RefreshIndicator(
+        onRefresh: refresh,
+        child: FutureView<Application>(
+          future: _future,
+          onRetry: refresh,
+          loading: const DetailSkeleton(),
+          builder: (a) => ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              ApplicationCard(
+                app: a,
+                onOpen: null, // opened from the internship page: back = internship
+                onWithdraw: () => _withdraw(a),
+                onGoInternship: () => Navigator.of(context).popUntil((r) => r.isFirst),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
