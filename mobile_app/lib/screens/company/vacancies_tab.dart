@@ -11,6 +11,7 @@ import 'applicants_tab.dart';
 import 'vacancy_actions.dart';
 import 'vacancy_detail_screen.dart';
 import 'vacancy_form_screen.dart';
+import '../../services/data_sync.dart';
 
 /// Company "Vacancies": filter + search, "+ Post vacancy" FAB, card ⋮ menu
 /// (View, Applicants, Edit, Close / Reopen, Delete) → vacancy detail.
@@ -21,7 +22,7 @@ class VacanciesTab extends StatefulWidget {
   State<VacanciesTab> createState() => _VacanciesTabState();
 }
 
-class _VacanciesTabState extends State<VacanciesTab> {
+class _VacanciesTabState extends State<VacanciesTab> with AutoRefresh {
   static const _filters = ['all', 'open', 'closed', 'expired', 'featured'];
   String _filter = 'all';
   String _q = '';
@@ -34,9 +35,12 @@ class _VacanciesTabState extends State<VacanciesTab> {
     super.dispose();
   }
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = Repo.companyInternships();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
@@ -48,12 +52,12 @@ class _VacanciesTabState extends State<VacanciesTab> {
       showMsg(context, 'Your company is not approved yet. You can post vacancies after approval.', error: true);
       return;
     }
-    if (await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const VacancyFormScreen())) == true) _reload();
+    if (await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const VacancyFormScreen())) == true) refresh();
   }
 
   Future<void> _open(Internship i) async {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => VacancyDetailScreen(initial: i)));
-    _reload();
+    refresh();
   }
 
   Future<void> _onAction(Internship i, VacancyAction a) async {
@@ -71,7 +75,7 @@ class _VacanciesTabState extends State<VacanciesTab> {
       case VacancyAction.delete:
         changed = await VacancyActions.delete(context, i);
     }
-    if (changed && mounted) _reload();
+    if (changed && mounted) refresh();
   }
 
   bool _match(Internship i) {
@@ -121,10 +125,10 @@ class _VacanciesTabState extends State<VacanciesTab> {
           ),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: _reload,
+              onRefresh: refresh,
               child: FutureView<List<Internship>>(
                 future: _future,
-                onRetry: _reload,
+                onRetry: refresh,
                 builder: (all) {
                   final list = all.where(_match).toList();
                   if (list.isEmpty) {

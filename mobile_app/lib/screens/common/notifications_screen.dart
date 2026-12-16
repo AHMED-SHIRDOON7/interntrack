@@ -4,6 +4,7 @@ import '../../models/models.dart';
 import '../../services/repository.dart';
 import '../../utils/ui.dart';
 import '../../widgets/common.dart';
+import '../../services/data_sync.dart';
 
 /// Notifications grouped Today / Earlier. Swipe (or tap) to mark as read.
 class NotificationsScreen extends StatefulWidget {
@@ -13,7 +14,7 @@ class NotificationsScreen extends StatefulWidget {
   State<NotificationsScreen> createState() => _NotificationsScreenState();
 }
 
-class _NotificationsScreenState extends State<NotificationsScreen> {
+class _NotificationsScreenState extends State<NotificationsScreen> with AutoRefresh {
   late Future<List<AppNotification>> _future;
   List<AppNotification>? _items;
 
@@ -29,9 +30,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     return v;
   }
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = _load();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
@@ -56,7 +60,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   Future<void> _readAll() async {
     final ok = await runAction(context, Repo.markAllRead);
-    if (ok) _reload();
+    if (ok) refresh();
   }
 
   static IconData _icon(String type) => switch (type) {
@@ -80,10 +84,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _reload,
+        onRefresh: refresh,
         child: FutureView<List<AppNotification>>(
           future: _future,
-          onRetry: _reload,
+          onRetry: refresh,
           builder: (fetched) {
             final list = _items ?? fetched;
             if (list.isEmpty) {

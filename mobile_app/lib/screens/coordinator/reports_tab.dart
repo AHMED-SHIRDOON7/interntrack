@@ -6,6 +6,7 @@ import '../../utils/ui.dart';
 import '../../widgets/charts.dart';
 import '../../widgets/common.dart';
 import 'summary_charts.dart';
+import '../../services/data_sync.dart';
 
 /// Coordinator "Reports": totals, charts (status, category, company, monthly) and PDF export / share.
 class ReportsTab extends StatefulWidget {
@@ -15,13 +16,16 @@ class ReportsTab extends StatefulWidget {
   State<ReportsTab> createState() => _ReportsTabState();
 }
 
-class _ReportsTabState extends State<ReportsTab> {
+class _ReportsTabState extends State<ReportsTab> with AutoRefresh {
   late Future<Map<String, dynamic>> _future = Repo.reportsSummary();
   bool _exporting = false;
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = Repo.reportsSummary();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
@@ -39,10 +43,10 @@ class _ReportsTabState extends State<ReportsTab> {
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
-      onRefresh: _reload,
+      onRefresh: refresh,
       child: FutureView<Map<String, dynamic>>(
         future: _future,
-        onRetry: _reload,
+        onRetry: refresh,
         loading: const DashboardSkeleton(),
         builder: (s) {
           final charts = SummaryCharts(s);

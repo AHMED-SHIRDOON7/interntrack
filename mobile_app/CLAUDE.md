@@ -5,4 +5,4 @@ This folder is the Flutter app of the InternTrack repository.
 Spec and progress: [`../docs/SPEC.md`](../docs/SPEC.md), [`../docs/PROGRESS.md`](../docs/PROGRESS.md).
 Backend: [`../backend/`](../backend/) · Database: [`../database/`](../database/).
 
-Quick reminders: UI text in English, reply to the developer in Somali; run `C:\flutter_windows_3.44.0-stable\flutter\bin\flutter.bat analyze` and `... test` from this folder.
+Quick reminders: UI text in English, reply to the developer in Somali; run `flutter analyze` and `flutter test` from this folder (Flutter 3.50.1 on PATH).

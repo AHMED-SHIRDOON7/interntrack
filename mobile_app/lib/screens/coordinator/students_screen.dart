@@ -8,6 +8,7 @@ import '../../utils/ui.dart';
 import '../../widgets/common.dart';
 import '../profiles/student_profile_screen.dart';
 import 'account_actions.dart';
+import '../../services/data_sync.dart';
 
 /// Coordinator: all students — search, status filter, view profile, verify, block / unblock.
 class StudentsScreen extends StatefulWidget {
@@ -17,7 +18,7 @@ class StudentsScreen extends StatefulWidget {
   State<StudentsScreen> createState() => _StudentsScreenState();
 }
 
-class _StudentsScreenState extends State<StudentsScreen> {
+class _StudentsScreenState extends State<StudentsScreen> with AutoRefresh {
   static const _statuses = ['all', 'pending', 'verified', 'blocked'];
   String _status = 'all';
   final _search = TextEditingController();
@@ -31,16 +32,19 @@ class _StudentsScreenState extends State<StudentsScreen> {
     super.dispose();
   }
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = _fetch();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
   }
 
   Future<void> _set(Student s, String to) async {
-    if (await AccountActions.set(context, isStudent: true, id: s.id, name: s.fullName, to: to)) _reload();
+    if (await AccountActions.set(context, isStudent: true, id: s.id, name: s.fullName, to: to)) refresh();
   }
 
   Future<void> _open(Student s) async {
@@ -59,7 +63,7 @@ class _StudentsScreenState extends State<StudentsScreen> {
         ),
       ),
     );
-    _reload();
+    refresh();
   }
 
   @override
@@ -70,7 +74,7 @@ class _StudentsScreenState extends State<StudentsScreen> {
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: SearchField(controller: _search, hint: 'Name, email, institution…', onSearch: _reload),
+          child: SearchField(controller: _search, hint: 'Name, email, institution…', onSearch: refresh),
         ),
         FilterBar(
           values: _statuses,
@@ -78,15 +82,15 @@ class _StudentsScreenState extends State<StudentsScreen> {
           labelOf: (s) => s == 'all' ? 'All' : statusLabel(s),
           onSelected: (s) {
             _status = s;
-            _reload();
+            refresh();
           },
         ),
         Expanded(
           child: RefreshIndicator(
-            onRefresh: _reload,
+            onRefresh: refresh,
             child: FutureView<List<Student>>(
               future: _future,
-              onRetry: _reload,
+              onRetry: refresh,
               builder: (list) {
                 if (list.isEmpty) {
                   return const EmptyState(

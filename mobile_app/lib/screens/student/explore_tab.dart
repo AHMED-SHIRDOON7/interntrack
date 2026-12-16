@@ -6,6 +6,7 @@ import '../../utils/ui.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/common.dart';
 import 'student_actions.dart';
+import '../../services/data_sync.dart';
 
 const kLocations = ['Mogadishu', 'Hargeisa', 'Garowe', 'Baidoa', 'Kismayo', 'Remote'];
 
@@ -17,7 +18,7 @@ class ExploreTab extends StatefulWidget {
   State<ExploreTab> createState() => _ExploreTabState();
 }
 
-class _ExploreTabState extends State<ExploreTab> {
+class _ExploreTabState extends State<ExploreTab> with AutoRefresh {
   final _search = TextEditingController();
   List<Category> _categories = [];
   int? _categoryId;
@@ -48,9 +49,12 @@ class _ExploreTabState extends State<ExploreTab> {
         sort: _sort,
       );
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = _load();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
@@ -137,18 +141,18 @@ class _ExploreTabState extends State<ExploreTab> {
       _categoryId = cat;
       _workType = wt;
       _location = loc;
-      _reload();
+      refresh();
     }
   }
 
   Future<void> _open(Internship i) async {
     final changed = await StudentActions.openDetail(context, i, heroPrefix: 'explore');
-    if (changed) _reload();
+    if (changed) refresh();
   }
 
   Future<void> _toggleSave(Internship i) async {
     final v = await StudentActions.toggleSave(context, i);
-    if (v != null) _reload();
+    if (v != null) refresh();
   }
 
   @override
@@ -160,7 +164,7 @@ class _ExploreTabState extends State<ExploreTab> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: Row(
             children: [
-              Expanded(child: SearchField(controller: _search, hint: 'Search internships...', onSearch: _reload)),
+              Expanded(child: SearchField(controller: _search, hint: 'Search internships...', onSearch: refresh)),
               const SizedBox(width: 8),
               Badge(
                 isLabelVisible: _activeFilters > 0,
@@ -184,7 +188,7 @@ class _ExploreTabState extends State<ExploreTab> {
                   selected: _categoryId == null,
                   onSelected: (_) {
                     _categoryId = null;
-                    _reload();
+                    refresh();
                   },
                 ),
               ),
@@ -199,7 +203,7 @@ class _ExploreTabState extends State<ExploreTab> {
                     labelStyle: _categoryId == c.id ? const TextStyle(color: Colors.white, fontWeight: FontWeight.w600) : null,
                     onSelected: (v) {
                       _categoryId = v ? c.id : null;
-                      _reload();
+                      refresh();
                     },
                   ),
                 ),
@@ -208,10 +212,10 @@ class _ExploreTabState extends State<ExploreTab> {
         ),
         Expanded(
           child: RefreshIndicator(
-            onRefresh: _reload,
+            onRefresh: refresh,
             child: FutureView<List<Internship>>(
               future: _future,
-              onRetry: _reload,
+              onRetry: refresh,
               builder: (list) {
                 return CustomScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
@@ -230,7 +234,7 @@ class _ExploreTabState extends State<ExploreTab> {
                               initialValue: _sort,
                               onSelected: (v) {
                                 _sort = v;
-                                _reload();
+                                refresh();
                               },
                               itemBuilder: (_) => const [
                                 PopupMenuItem(value: 'newest', child: Text('Newest first')),
@@ -265,7 +269,7 @@ class _ExploreTabState extends State<ExploreTab> {
                                     _categoryId = null;
                                     _workType = null;
                                     _location = null;
-                                    _reload();
+                                    refresh();
                                   },
                                   icon: const Icon(Icons.filter_alt_off_rounded),
                                   label: const Text('Clear filters'),

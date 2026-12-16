@@ -6,6 +6,7 @@ import '../../utils/open_file.dart';
 import '../../utils/ui.dart';
 import '../../widgets/common.dart';
 import '../../widgets/profile_header.dart';
+import '../../services/data_sync.dart';
 
 /// Profile sections of a student (own profile and public views).
 List<Widget> studentSections(BuildContext context, Student s, {bool showContact = true, bool showCv = true}) {
@@ -62,12 +63,15 @@ class StudentProfileScreen extends StatefulWidget {
   State<StudentProfileScreen> createState() => _StudentProfileScreenState();
 }
 
-class _StudentProfileScreenState extends State<StudentProfileScreen> {
+class _StudentProfileScreenState extends State<StudentProfileScreen> with AutoRefresh {
   late Future<Student> _future = Repo.studentProfile(widget.studentId);
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = Repo.studentProfile(widget.studentId);
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     await f.catchError((_) => Student(id: 0, fullName: '', email: ''));
   }
 
@@ -75,17 +79,17 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
   Widget build(BuildContext context) {
     return FutureView<Student>(
       future: _future,
-      onRetry: _reload,
+      onRetry: refresh,
       scaffoldTitle: 'Student profile',
       loading: const DetailSkeleton(),
       builder: (s) {
         final children = [
-          if (widget.actionsBuilder != null) widget.actionsBuilder!(context, s, _reload),
+          if (widget.actionsBuilder != null) widget.actionsBuilder!(context, s, refresh),
           ...studentSections(context, s),
         ];
         return Scaffold(
           body: RefreshIndicator(
-            onRefresh: _reload,
+            onRefresh: refresh,
             child: ListView(
               padding: EdgeInsets.zero,
               children: [

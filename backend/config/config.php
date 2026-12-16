@@ -8,6 +8,8 @@ return [
     'db_name'     => getenv('DB_NAME') ?: 'internship_db',
     'db_user'     => getenv('DB_USER') ?: 'root',
     'db_pass'     => getenv('DB_PASS') !== false ? getenv('DB_PASS') : '',
+    'timezone'    => 'Africa/Mogadishu',    // PHP date() (UTC+3, no DST)
+    'db_timezone' => '+03:00',              // MySQL session time_zone → NOW()/CURRENT_TIMESTAMP agree with PHP
     'token_days'  => 30,                    // how many days a login token stays valid
     'agency_name' => 'Placement Agency',    // same as AppConfig.agencyName in the app
 ];

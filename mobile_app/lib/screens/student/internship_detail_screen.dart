@@ -12,6 +12,7 @@ import '../../widgets/common.dart';
 import '../../widgets/media.dart';
 import '../profiles/company_profile_screen.dart';
 import 'apply_sheet.dart';
+import '../../services/data_sync.dart';
 
 /// Internship detail: Hero header in the category colour, company card, info chips,
 /// description, requirements, sticky Save + Apply bar.
@@ -25,7 +26,7 @@ class InternshipDetailScreen extends StatefulWidget {
   State<InternshipDetailScreen> createState() => _InternshipDetailScreenState();
 }
 
-class _InternshipDetailScreenState extends State<InternshipDetailScreen> {
+class _InternshipDetailScreenState extends State<InternshipDetailScreen> with AutoRefresh {
   late Internship _i = widget.initial;
   bool _loading = true;
   String? _error;
@@ -35,10 +36,11 @@ class _InternshipDetailScreenState extends State<InternshipDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    reloadData();
   }
 
-  Future<void> _load() async {
+  @override
+  Future<void> reloadData() async {
     setState(() {
       _loading = true;
       _error = null;
@@ -70,7 +72,7 @@ class _InternshipDetailScreenState extends State<InternshipDetailScreen> {
     final ok = await showApplySheet(context, _i);
     if (ok == true && mounted) {
       _changed = true;
-      await _load();
+      await refresh();
       if (!mounted) return;
       await showSuccess(
         context,
@@ -184,7 +186,7 @@ class _InternshipDetailScreenState extends State<InternshipDetailScreen> {
       if (_error != null)
         Padding(
           padding: const EdgeInsets.only(top: 16),
-          child: NoticeCard(icon: Icons.cloud_off_rounded, title: 'Could not refresh the data', message: _error, onTap: _load),
+          child: NoticeCard(icon: Icons.cloud_off_rounded, title: 'Could not refresh the data', message: _error, onTap: refresh),
         ),
     ];
 
@@ -195,7 +197,7 @@ class _InternshipDetailScreenState extends State<InternshipDetailScreen> {
       },
       child: Scaffold(
         body: RefreshIndicator(
-          onRefresh: _load,
+          onRefresh: refresh,
           child: CustomScrollView(
             slivers: [
               SliverAppBar(

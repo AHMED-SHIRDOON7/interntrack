@@ -9,6 +9,7 @@ import '../../widgets/app_shell.dart';
 import '../../widgets/common.dart';
 import '../../widgets/placement_widgets.dart';
 import '../placements/placement_detail_screen.dart';
+import '../../services/data_sync.dart';
 
 /// Company "Interns": its placements (pending approval, ongoing, completed, ...)
 /// → placement detail (dates & supervisor, complete / terminate, reports).
@@ -19,14 +20,17 @@ class InternsTab extends StatefulWidget {
   State<InternsTab> createState() => _InternsTabState();
 }
 
-class _InternsTabState extends State<InternsTab> {
+class _InternsTabState extends State<InternsTab> with AutoRefresh {
   static const _statuses = ['all', 'ongoing', 'pending_approval', 'completed', 'terminated', 'rejected'];
   String _status = 'all';
   late Future<List<Placement>> _future = Repo.placements();
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = Repo.placements();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
@@ -35,7 +39,7 @@ class _InternsTabState extends State<InternsTab> {
 
   Future<void> _open(Placement p) async {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => PlacementDetailScreen(id: p.id)));
-    _reload();
+    refresh();
   }
 
   @override
@@ -56,10 +60,10 @@ class _InternsTabState extends State<InternsTab> {
         ),
         Expanded(
           child: RefreshIndicator(
-            onRefresh: _reload,
+            onRefresh: refresh,
             child: FutureView<List<Placement>>(
               future: _future,
-              onRetry: _reload,
+              onRetry: refresh,
               builder: (all) {
                 final list = _status == 'all' ? all : all.where((p) => p.status == _status).toList();
                 if (list.isEmpty) {

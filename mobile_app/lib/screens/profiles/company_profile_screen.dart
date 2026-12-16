@@ -6,6 +6,7 @@ import '../../widgets/cards.dart';
 import '../../widgets/common.dart';
 import '../../widgets/profile_header.dart';
 import '../student/internship_detail_screen.dart';
+import '../../services/data_sync.dart';
 
 /// Profile sections of a company (own profile and public company page).
 List<Widget> companySections(BuildContext context, Company c, {bool showContact = true}) {
@@ -39,12 +40,15 @@ class CompanyProfileScreen extends StatefulWidget {
   State<CompanyProfileScreen> createState() => _CompanyProfileScreenState();
 }
 
-class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
+class _CompanyProfileScreenState extends State<CompanyProfileScreen> with AutoRefresh {
   late Future<Company> _future = Repo.company(widget.companyId);
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = Repo.company(widget.companyId);
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     await f.catchError((_) => Company(id: 0, companyName: '', email: ''));
   }
 
@@ -52,12 +56,12 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
   Widget build(BuildContext context) {
     return FutureView<Company>(
       future: _future,
-      onRetry: _reload,
+      onRetry: refresh,
       scaffoldTitle: 'Company',
       loading: const DetailSkeleton(),
       builder: (c) {
         final children = <Widget>[
-          if (widget.actionsBuilder != null) widget.actionsBuilder!(context, c, _reload),
+          if (widget.actionsBuilder != null) widget.actionsBuilder!(context, c, refresh),
           ...companySections(context, c),
           SectionHeader('Open internships (${c.internships.length})', icon: Icons.work_outline_rounded),
           if (c.internships.isEmpty)
@@ -70,13 +74,13 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
                 onTap: () async {
                   await Navigator.push(context,
                       MaterialPageRoute(builder: (_) => InternshipDetailScreen(initial: i, heroTag: 'company-${c.id}-${i.id}')));
-                  _reload();
+                  refresh();
                 },
               ),
         ];
         return Scaffold(
           body: RefreshIndicator(
-            onRefresh: _reload,
+            onRefresh: refresh,
             child: ListView(
               padding: EdgeInsets.zero,
               children: [

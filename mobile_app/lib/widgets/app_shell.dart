@@ -14,6 +14,7 @@ import '../services/repository.dart';
 import '../theme/app_theme.dart';
 import '../utils/ui.dart';
 import 'common.dart';
+import '../services/data_sync.dart';
 
 /// One bottom-navigation tab.
 class ShellTab {
@@ -57,6 +58,13 @@ class AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
     refreshBadge();
+    DataSync.instance.addListener(refreshBadge); // any change (e.g. notifications read) → new count
+  }
+
+  @override
+  void dispose() {
+    DataSync.instance.removeListener(refreshBadge);
+    super.dispose();
   }
 
   /// Reads unread_notifications from /dashboard.
@@ -265,7 +273,9 @@ class _AppDrawer extends StatelessWidget {
                       : null,
                   onTap: () => openPage(const NotificationsScreen()),
                 )),
-                item(ListTile(
+                // students & companies read announcements here (the coordinator manages them from its role menu)
+                if (!user.isCoordinator)
+                  item(ListTile(
                   leading: const Icon(Icons.campaign_outlined),
                   title: const Text('Announcements'),
                   onTap: () => openPage(const AnnouncementsScreen()),

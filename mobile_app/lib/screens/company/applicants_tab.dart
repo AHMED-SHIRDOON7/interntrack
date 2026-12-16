@@ -8,6 +8,7 @@ import '../../utils/ui.dart';
 import '../../widgets/app_shell.dart';
 import '../../widgets/common.dart';
 import 'application_detail_screen.dart';
+import '../../services/data_sync.dart';
 
 /// Pipeline stages shown as tabs (withdrawn applications are hidden).
 const applicantStages = [
@@ -66,7 +67,7 @@ class ApplicantsView extends StatefulWidget {
   State<ApplicantsView> createState() => _ApplicantsViewState();
 }
 
-class _ApplicantsViewState extends State<ApplicantsView> with SingleTickerProviderStateMixin {
+class _ApplicantsViewState extends State<ApplicantsView> with SingleTickerProviderStateMixin, AutoRefresh {
   late final _tabs = TabController(
     length: applicantStages.length,
     vsync: this,
@@ -85,9 +86,12 @@ class _ApplicantsViewState extends State<ApplicantsView> with SingleTickerProvid
     super.dispose();
   }
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = _fetch();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
@@ -96,7 +100,7 @@ class _ApplicantsViewState extends State<ApplicantsView> with SingleTickerProvid
 
   Future<void> _open(Application a) async {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => ApplicationDetailScreen(id: a.id, initial: a)));
-    _reload();
+    refresh();
   }
 
   @override
@@ -113,10 +117,10 @@ class _ApplicantsViewState extends State<ApplicantsView> with SingleTickerProvid
 
         Widget page(String status) {
           if (snap.connectionState != ConnectionState.done) return const ListSkeleton();
-          if (snap.hasError) return ErrorState(message: '${snap.error}', onRetry: _reload);
+          if (snap.hasError) return ErrorState(message: '${snap.error}', onRetry: refresh);
           final items = list.where((a) => a.status == status).toList();
           return RefreshIndicator(
-            onRefresh: _reload,
+            onRefresh: refresh,
             child: items.isEmpty
                 ? EmptyState(
                     icon: Icons.person_search_outlined,

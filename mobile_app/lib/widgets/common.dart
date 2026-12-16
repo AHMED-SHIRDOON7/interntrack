@@ -545,13 +545,30 @@ class FutureView<T> extends StatelessWidget {
       future: future,
       builder: (context, snap) {
         final Widget child;
-        if (snap.connectionState != ConnectionState.done) {
+        final refreshing = snap.connectionState != ConnectionState.done && snap.hasData && !snap.hasError;
+        if (snap.connectionState == ConnectionState.done && !snap.hasError || refreshing) {
+          // Data (also while re-fetching: the old data stays on screen — no skeleton flash — with a
+          // thin progress bar; same widget tree both times, so the scroll position is kept).
+          final data = builder(snap.data as T);
+          child = KeyedSubtree(
+            key: const ValueKey('data'),
+            child: scaffoldTitle != null
+                ? data
+                : Stack(fit: StackFit.passthrough, children: [
+                    data,
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: refreshing ? const LinearProgressIndicator(minHeight: 2) : const SizedBox.shrink(),
+                    ),
+                  ]),
+          );
+        } else if (snap.connectionState != ConnectionState.done) {
           child = KeyedSubtree(key: const ValueKey('loading'), child: _wrap(loading ?? const ListSkeleton()));
-        } else if (snap.hasError) {
+        } else {
           child = KeyedSubtree(
               key: const ValueKey('error'), child: _wrap(ErrorState(message: snap.error.toString(), onRetry: onRetry)));
-        } else {
-          child = KeyedSubtree(key: const ValueKey('data'), child: builder(snap.data as T));
         }
         return AnimatedSwitcher(duration: const Duration(milliseconds: 300), child: child);
       },

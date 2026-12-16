@@ -9,6 +9,7 @@ import '../../widgets/common.dart';
 import '../../widgets/profile_header.dart';
 import '../placements/placement_detail_screen.dart';
 import '../profiles/student_profile_screen.dart';
+import '../../services/data_sync.dart';
 
 /// One application seen by the company: applicant header (cover + photo), application
 /// card, cover letter, student profile sections, CV, and the pipeline actions:
@@ -23,13 +24,16 @@ class ApplicationDetailScreen extends StatefulWidget {
   State<ApplicationDetailScreen> createState() => _ApplicationDetailScreenState();
 }
 
-class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
+class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> with AutoRefresh {
   late Future<Application> _future = Repo.application(widget.id);
   bool _busy = false;
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = Repo.application(widget.id);
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
@@ -40,7 +44,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
     final ok = await runAction(context, call);
     if (!mounted) return;
     setState(() => _busy = false);
-    if (ok) _reload();
+    if (ok) refresh();
   }
 
   Future<void> _shortlist(Application a) => _act(() => Repo.setApplicationStatus(a.id, 'shortlisted'));
@@ -70,7 +74,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
       await showSuccess(context,
           title: 'Applicant selected',
           message: 'The placement is awaiting coordinator approval. You will be notified when it is approved.');
-      _reload();
+      refresh();
     }
   }
 
@@ -93,7 +97,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
   Widget build(BuildContext context) {
     return FutureView<Application>(
       future: _future,
-      onRetry: _reload,
+      onRetry: refresh,
       scaffoldTitle: 'Applicant',
       loading: const DetailSkeleton(),
       builder: (a) {
@@ -158,7 +162,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
 
         return Scaffold(
           body: RefreshIndicator(
-            onRefresh: _reload,
+            onRefresh: refresh,
             child: ListView(
               padding: EdgeInsets.zero,
               children: [

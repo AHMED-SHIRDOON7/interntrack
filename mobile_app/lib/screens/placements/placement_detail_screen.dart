@@ -14,6 +14,7 @@ import '../../widgets/placement_widgets.dart';
 import '../profiles/company_profile_screen.dart';
 import '../profiles/student_profile_screen.dart';
 import '../student/placement_view.dart' show EvaluationCard, ReportTile;
+import '../../services/data_sync.dart';
 
 /// Placement detail for the coordinator and the company (SPEC section 7):
 /// approval (approve / reject / reopen), dates & workplace supervisor, complete / terminate,
@@ -27,13 +28,16 @@ class PlacementDetailScreen extends StatefulWidget {
   State<PlacementDetailScreen> createState() => _PlacementDetailScreenState();
 }
 
-class _PlacementDetailScreenState extends State<PlacementDetailScreen> {
+class _PlacementDetailScreenState extends State<PlacementDetailScreen> with AutoRefresh {
   late Future<Placement> _future = Repo.placement(widget.id);
   bool _busy = false;
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = Repo.placement(widget.id);
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
@@ -45,7 +49,7 @@ class _PlacementDetailScreenState extends State<PlacementDetailScreen> {
     setState(() => _busy = true);
     final ok = await runAction(context, action);
     if (mounted) setState(() => _busy = false);
-    if (ok && mounted) await _reload();
+    if (ok && mounted) await refresh();
     return ok;
   }
 
@@ -125,7 +129,7 @@ class _PlacementDetailScreenState extends State<PlacementDetailScreen> {
   }
 
   Future<void> _edit(Placement p) async {
-    if (await showEditPlacementSheet(context, p)) _reload();
+    if (await showEditPlacementSheet(context, p)) refresh();
   }
 
   // ---------------- reports ----------------
@@ -153,7 +157,7 @@ class _PlacementDetailScreenState extends State<PlacementDetailScreen> {
     final role = context.watch<AuthProvider>().user?.role ?? '';
     return FutureView<Placement>(
       future: _future,
-      onRetry: _reload,
+      onRetry: refresh,
       scaffoldTitle: 'Placement',
       loading: const DetailSkeleton(),
       builder: (p) => Scaffold(
@@ -171,7 +175,7 @@ class _PlacementDetailScreenState extends State<PlacementDetailScreen> {
               _busy ? const PreferredSize(preferredSize: Size.fromHeight(3), child: LinearProgressIndicator(minHeight: 3)) : null,
         ),
         body: RefreshIndicator(
-          onRefresh: _reload,
+          onRefresh: refresh,
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: _sections(context, p, role).indexed.map((e) => e.$2.staggered(e.$1)).toList(),

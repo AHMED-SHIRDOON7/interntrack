@@ -8,6 +8,7 @@ import '../../widgets/cards.dart';
 import '../../widgets/common.dart';
 import 'placement_view.dart';
 import 'student_shell.dart';
+import '../../services/data_sync.dart';
 
 class _MyData {
   final Placement? current; // ongoing (with detail) or pending_approval
@@ -24,7 +25,7 @@ class MyInternshipTab extends StatefulWidget {
   State<MyInternshipTab> createState() => _MyInternshipTabState();
 }
 
-class _MyInternshipTabState extends State<MyInternshipTab> {
+class _MyInternshipTabState extends State<MyInternshipTab> with AutoRefresh {
   late Future<_MyData> _future = _load();
 
   Future<_MyData> _load() async {
@@ -34,9 +35,12 @@ class _MyInternshipTabState extends State<MyInternshipTab> {
     return _MyData(cur == null ? null : await Repo.placement(cur.id), past);
   }
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = _load();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
@@ -46,10 +50,10 @@ class _MyInternshipTabState extends State<MyInternshipTab> {
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
-      onRefresh: _reload,
+      onRefresh: refresh,
       child: FutureView<_MyData>(
         future: _future,
-        onRetry: _reload,
+        onRetry: refresh,
         loading: const DetailSkeleton(),
         builder: (d) {
           if (d.current == null && d.past.isEmpty) {
@@ -67,7 +71,7 @@ class _MyInternshipTabState extends State<MyInternshipTab> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
-              if (d.current != null) PlacementView(placement: d.current!, onChanged: _reload),
+              if (d.current != null) PlacementView(placement: d.current!, onChanged: refresh),
               // placement approvals with the coordinator's notes (read-only); new key = fresh data on every reload
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -80,7 +84,7 @@ class _MyInternshipTabState extends State<MyInternshipTab> {
                     p: d.past[i],
                     onTap: () async {
                       await Navigator.push(context, MaterialPageRoute(builder: (_) => StudentPlacementScreen(id: d.past[i].id)));
-                      _reload();
+                      refresh();
                     },
                   ).staggered(i),
               ],
@@ -144,12 +148,15 @@ class StudentPlacementScreen extends StatefulWidget {
   State<StudentPlacementScreen> createState() => _StudentPlacementScreenState();
 }
 
-class _StudentPlacementScreenState extends State<StudentPlacementScreen> {
+class _StudentPlacementScreenState extends State<StudentPlacementScreen> with AutoRefresh {
   late Future<Placement> _future = Repo.placement(widget.id);
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = Repo.placement(widget.id);
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
@@ -160,14 +167,14 @@ class _StudentPlacementScreenState extends State<StudentPlacementScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Internship')),
       body: RefreshIndicator(
-        onRefresh: _reload,
+        onRefresh: refresh,
         child: FutureView<Placement>(
           future: _future,
-          onRetry: _reload,
+          onRetry: refresh,
           loading: const DetailSkeleton(),
           builder: (p) => ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [PlacementView(placement: p, onChanged: _reload)],
+            children: [PlacementView(placement: p, onChanged: refresh)],
           ),
         ),
       ),

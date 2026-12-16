@@ -113,7 +113,10 @@ void main() {
     await pumpApp(t, auth, const StudentShell());
     await t.tap(find.text('Applications').last);
     await wait(t);
-    await t.tap(find.descendant(of: find.byType(TabBar), matching: find.text('Interview')));
+    final interviewTab = find.descendant(of: find.byType(TabBar), matching: find.text('Interview'));
+    await t.ensureVisible(interviewTab);
+    await wait(t);
+    await t.tap(interviewTab);
     await wait(t);
     expect(find.byType(InterviewCard, skipOffstage: false), findsOneWidget);
     await unmount(t);

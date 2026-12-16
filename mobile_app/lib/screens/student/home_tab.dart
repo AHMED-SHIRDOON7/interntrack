@@ -16,6 +16,7 @@ import '../common/edit_profile_screen.dart';
 import 'category_screen.dart';
 import 'student_actions.dart';
 import 'student_shell.dart';
+import '../../services/data_sync.dart';
 
 class _HomeData {
   final Map<String, dynamic> dash;
@@ -35,7 +36,7 @@ class StudentHomeTab extends StatefulWidget {
   State<StudentHomeTab> createState() => _StudentHomeTabState();
 }
 
-class _StudentHomeTabState extends State<StudentHomeTab> {
+class _StudentHomeTabState extends State<StudentHomeTab> with AutoRefresh {
   late Future<_HomeData> _future = _load();
 
   Future<_HomeData> _load() async {
@@ -56,33 +57,38 @@ class _StudentHomeTabState extends State<StudentHomeTab> {
     );
   }
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = _load();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
-    if (mounted) AppShell.of(context)?.refreshBadge();
+    if (!mounted) return;
+    AppShell.of(context)?.refreshBadge();
+    context.read<AuthProvider>().refresh().catchError((_) {}); // account status / completion
   }
 
   Future<void> _open(Internship i, String prefix) async {
     final changed = await StudentActions.openDetail(context, i, heroPrefix: prefix);
-    if (changed) _reload();
+    if (changed) refresh();
   }
 
   Future<void> _toggleSave(Internship i) async {
     final v = await StudentActions.toggleSave(context, i);
-    if (v != null) _reload();
+    if (v != null) refresh();
   }
 
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthProvider>().user!;
     return RefreshIndicator(
-      onRefresh: _reload,
+      onRefresh: refresh,
       child: FutureView<_HomeData>(
         future: _future,
-        onRetry: _reload,
+        onRetry: refresh,
         loading: const HomeSkeleton(),
         builder: (d) {
           final completion = (d.dash['profile_completion'] as num?)?.toInt() ?? 0;

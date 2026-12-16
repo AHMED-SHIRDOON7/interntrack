@@ -46,6 +46,29 @@ Resume from the first unticked item. Source of truth: `docs/SPEC.md`.
 - [x] full workflow with curl against the real DB: `bash mobile_app/tools/api_workflow_test.sh` → **54 passed, 0 failed**; all test rows/files removed afterwards (15 Dec 2026)
 - [x] CLAUDE.md updated
 
+## Stage 7 – Bug-fix round from real-device testing (16 Dec 2026)
+- [x] **Stale UI after actions (all roles).** Root cause: every screen reloaded with `setState(() => _future = f)` —
+      the arrow returns the Future, Flutter (debug builds) throws "setState() callback argument returned a Future" and the
+      screen is never rebuilt, so lists only changed after reopening. Fixed with ONE pattern (`lib/services/data_sync.dart`):
+      - `ApiService` fires `DataSync.changed()` after every successful POST / PUT / DELETE / upload (except `/auth/*`);
+      - every data screen mixes in `AutoRefresh` (`reloadData()` assigns the new future in a block-body `setState`,
+        call sites use `refresh()`), so the current screen, the screens underneath (lists, dashboards, profiles) and the
+        bell badge re-fetch by themselves; the screen that made the change refreshes itself and the 250 ms delayed
+        auto-refresh is skipped (no double fetch);
+      - `FutureView` keeps the old data on screen while re-fetching (thin progress bar, no skeleton flash, scroll kept);
+      - pull-to-refresh always calls the server; requests send `Cache-Control: no-cache`, the API answers `no-store`;
+      - student Home / company Dashboard refresh also re-reads the account (`/auth/me`: pending → verified banner).
+      Screens: announcements, notifications, applicants, application detail, company dashboard, interns, vacancies,
+      vacancy detail, approvals (+ detail sheet retry), categories, companies, coordinator dashboard, internships admin,
+      placements monitor (+ company picker retry), reports, students, placement detail, company profile, student profile,
+      student home, explore, category, internship detail, applications, my internship + placement screen, saved,
+      MyApprovalsCard, app shell badge. Regression test: `test/refresh_test.dart`.
+- [x] **Wrong timestamps (11 h behind).** MySQL on this PC runs in `America/Los_Angeles`; the PDO connection now runs
+      `SET time_zone = '+03:00'` (`config.php` `db_timezone`), PHP uses `Africa/Mogadishu` → `NOW()` and `date()` agree.
+      Rows created before the fix keep their old (11 h early) times.
+- [x] **Coordinator Announcements.** Role drawer entry + dashboard "Manage" link (list, create / edit / pin / delete,
+      optional image); students and companies keep the drawer entry (read only) and the Home banner.
+
 ## Automated workflow test (real API)
 `bash mobile_app/tools/api_workflow_test.sh` (Git Bash; Apache + MySQL running). It snapshots the DB, runs the steps below
 with curl, then deletes every row and uploaded file it created and restores the seed accounts' photos.
@@ -94,5 +117,7 @@ Before: XAMPP Apache + MySQL on; phone on the same Wi-Fi; Login → "Server: …
 - [ ] Reports: charts + Export PDF / Share
 
 **All roles**
+- [ ] After every action (add / edit / delete / approve / block / upload) the screen updates at once, and the list or dashboard behind it is already updated when going back
+- [ ] Dates of new rows (applications, reports, announcements, notifications) show the phone's local time
 - [ ] Register a new student and a new company (pending banner) → coordinator verifies → they can act
 - [ ] Settings → Server URL → wrong IP → Test connection shows a clear error; Demo mode switch works offline

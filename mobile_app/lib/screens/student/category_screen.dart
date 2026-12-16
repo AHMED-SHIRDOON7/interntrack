@@ -7,6 +7,7 @@ import '../../utils/ui.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/common.dart';
 import 'student_actions.dart';
+import '../../services/data_sync.dart';
 
 /// All open internships in one category (header in the category colour).
 class CategoryScreen extends StatefulWidget {
@@ -17,26 +18,29 @@ class CategoryScreen extends StatefulWidget {
   State<CategoryScreen> createState() => _CategoryScreenState();
 }
 
-class _CategoryScreenState extends State<CategoryScreen> {
+class _CategoryScreenState extends State<CategoryScreen> with AutoRefresh {
   String _sort = 'newest';
   late Future<List<Internship>> _future = _load();
 
   Future<List<Internship>> _load() => Repo.internships(categoryId: widget.category.id, sort: _sort);
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = _load();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
   }
 
   Future<void> _open(Internship i) async {
-    if (await StudentActions.openDetail(context, i, heroPrefix: 'category')) _reload();
+    if (await StudentActions.openDetail(context, i, heroPrefix: 'category')) refresh();
   }
 
   Future<void> _toggleSave(Internship i) async {
-    if (await StudentActions.toggleSave(context, i) != null) _reload();
+    if (await StudentActions.toggleSave(context, i) != null) refresh();
   }
 
   @override
@@ -45,7 +49,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
     final dark = Color.alphaBlend(Colors.black.withValues(alpha: 0.35), c);
     return Scaffold(
       body: RefreshIndicator(
-        onRefresh: _reload,
+        onRefresh: refresh,
         child: CustomScrollView(
           slivers: [
             SliverAppBar(
@@ -82,7 +86,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
                   initialValue: _sort,
                   onSelected: (v) {
                     _sort = v;
-                    _reload();
+                    refresh();
                   },
                   itemBuilder: (_) => const [
                     PopupMenuItem(value: 'newest', child: Text('Newest first')),
@@ -99,7 +103,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
                     return const SizedBox(height: 600, child: ListSkeleton(count: 3));
                   }
                   if (snap.hasError) {
-                    return SizedBox(height: 420, child: ErrorState(message: '${snap.error}', onRetry: _reload));
+                    return SizedBox(height: 420, child: ErrorState(message: '${snap.error}', onRetry: refresh));
                   }
                   final list = snap.data!;
                   if (list.isEmpty) {

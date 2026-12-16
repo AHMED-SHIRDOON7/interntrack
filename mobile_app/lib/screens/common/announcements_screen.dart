@@ -12,6 +12,7 @@ import '../../utils/ui.dart';
 import '../../utils/photo_pick.dart';
 import '../../widgets/common.dart';
 import '../../widgets/media.dart';
+import '../../services/data_sync.dart';
 
 /// Announcements, filtered by audience on the server (students: all + students,
 /// companies: all + companies) and sorted pinned first, then newest.
@@ -23,12 +24,15 @@ class AnnouncementsScreen extends StatefulWidget {
   State<AnnouncementsScreen> createState() => _AnnouncementsScreenState();
 }
 
-class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
+class _AnnouncementsScreenState extends State<AnnouncementsScreen> with AutoRefresh {
   late Future<List<Announcement>> _future = Repo.announcements();
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = Repo.announcements();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
@@ -36,18 +40,18 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
 
   Future<void> _openForm([Announcement? a]) async {
     final saved = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => AnnouncementFormScreen(announcement: a)));
-    if (saved == true) _reload();
+    if (saved == true) refresh();
   }
 
   Future<void> _togglePin(Announcement a) async {
-    if (await runAction(context, () => Repo.updateAnnouncement(a.id, isPinned: !a.isPinned))) _reload();
+    if (await runAction(context, () => Repo.updateAnnouncement(a.id, isPinned: !a.isPinned))) refresh();
   }
 
   Future<void> _delete(Announcement a) async {
     final ok = await confirm(context, 'Delete announcement?', '"${a.title}" will be removed for everyone.',
         destructive: true, confirmLabel: 'Delete', icon: Icons.delete_forever_rounded);
     if (!ok || !mounted) return;
-    if (await runAction(context, () => Repo.deleteAnnouncement(a.id))) _reload();
+    if (await runAction(context, () => Repo.deleteAnnouncement(a.id))) refresh();
   }
 
   @override
@@ -63,10 +67,10 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
             ).animate().scale(delay: 300.ms, duration: 400.ms, curve: Curves.easeOutBack)
           : null,
       body: RefreshIndicator(
-        onRefresh: _reload,
+        onRefresh: refresh,
         child: FutureView<List<Announcement>>(
           future: _future,
-          onRetry: _reload,
+          onRetry: refresh,
           builder: (list) {
             if (list.isEmpty) {
               return EmptyState(

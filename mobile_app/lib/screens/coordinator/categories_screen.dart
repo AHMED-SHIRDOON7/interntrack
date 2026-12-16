@@ -6,6 +6,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/ui.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/common.dart';
+import '../../services/data_sync.dart';
 
 /// Coordinator: categories CRUD — icon picker grid + colour picker, active switch,
 /// delete (blocked with a clear message when internships use the category).
@@ -16,12 +17,15 @@ class CategoriesScreen extends StatefulWidget {
   State<CategoriesScreen> createState() => _CategoriesScreenState();
 }
 
-class _CategoriesScreenState extends State<CategoriesScreen> {
+class _CategoriesScreenState extends State<CategoriesScreen> with AutoRefresh {
   late Future<List<Category>> _future = Repo.categories();
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = Repo.categories();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
@@ -31,11 +35,11 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     final body = await showAppSheet<Map<String, dynamic>>(context, builder: (_) => _CategoryForm(initial: c));
     if (body == null || !mounted) return;
     final ok = await runAction(context, () => c == null ? Repo.createCategory(body) : Repo.updateCategory(c.id, body));
-    if (ok) _reload();
+    if (ok) refresh();
   }
 
   Future<void> _toggle(Category c) async {
-    if (await runAction(context, () => Repo.updateCategory(c.id, {'is_active': c.isActive ? 0 : 1}))) _reload();
+    if (await runAction(context, () => Repo.updateCategory(c.id, {'is_active': c.isActive ? 0 : 1}))) refresh();
   }
 
   Future<void> _delete(Category c) async {
@@ -48,7 +52,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       icon: Icons.delete_forever_rounded,
     );
     if (!ok || !mounted) return;
-    if (await runAction(context, () => Repo.deleteCategory(c.id))) _reload();
+    if (await runAction(context, () => Repo.deleteCategory(c.id))) refresh();
   }
 
   @override
@@ -62,10 +66,10 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
         label: const Text('Add category'),
       ),
       body: RefreshIndicator(
-        onRefresh: _reload,
+        onRefresh: refresh,
         child: FutureView<List<Category>>(
           future: _future,
-          onRetry: _reload,
+          onRetry: refresh,
           builder: (list) {
             if (list.isEmpty) {
               return EmptyState(

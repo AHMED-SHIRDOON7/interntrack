@@ -10,6 +10,7 @@ import '../../widgets/cards.dart';
 import '../../widgets/common.dart';
 import 'internship_detail_screen.dart';
 import 'student_shell.dart';
+import '../../services/data_sync.dart';
 
 /// "Applications": status tabs, timeline, interview card, withdraw.
 class ApplicationsTab extends StatefulWidget {
@@ -19,7 +20,7 @@ class ApplicationsTab extends StatefulWidget {
   State<ApplicationsTab> createState() => _ApplicationsTabState();
 }
 
-class _ApplicationsTabState extends State<ApplicationsTab> {
+class _ApplicationsTabState extends State<ApplicationsTab> with AutoRefresh {
   late Future<List<Application>> _future = Repo.myApplications();
 
   static const _tabs = <(String, List<String>?)>[
@@ -31,9 +32,12 @@ class _ApplicationsTabState extends State<ApplicationsTab> {
     ('Closed', ['rejected', 'withdrawn']),
   ];
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = Repo.myApplications();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
@@ -50,7 +54,7 @@ class _ApplicationsTabState extends State<ApplicationsTab> {
       icon: Icons.undo_rounded,
     );
     if (!ok || !mounted) return;
-    if (await runAction(context, () => Repo.withdraw(a.id))) _reload();
+    if (await runAction(context, () => Repo.withdraw(a.id))) refresh();
   }
 
   Future<void> _openInternship(Application a) async {
@@ -70,7 +74,7 @@ class _ApplicationsTabState extends State<ApplicationsTab> {
       context,
       MaterialPageRoute(builder: (_) => InternshipDetailScreen(initial: i, heroTag: 'app-internship-${a.id}')),
     );
-    if (changed == true) _reload();
+    if (changed == true) refresh();
   }
 
   @override
@@ -85,7 +89,7 @@ class _ApplicationsTabState extends State<ApplicationsTab> {
               future: _future,
               builder: (context, snap) {
                 if (snap.connectionState != ConnectionState.done) return const ListSkeleton();
-                if (snap.hasError) return ErrorState(message: '${snap.error}', onRetry: _reload);
+                if (snap.hasError) return ErrorState(message: '${snap.error}', onRetry: refresh);
                 final all = snap.data!;
                 return TabBarView(
                   children: [
@@ -102,7 +106,7 @@ class _ApplicationsTabState extends State<ApplicationsTab> {
 
   Widget _list(List<Application> list, String tab) {
     return RefreshIndicator(
-      onRefresh: _reload,
+      onRefresh: refresh,
       child: list.isEmpty
           ? EmptyState(
               icon: Icons.assignment_outlined,

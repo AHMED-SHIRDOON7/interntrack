@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 import '../models/models.dart';
+import '../services/data_sync.dart';
 import '../services/repository.dart';
 import '../utils/ui.dart';
 import 'cards.dart';
@@ -211,10 +212,19 @@ class MyApprovalsCard extends StatefulWidget {
   State<MyApprovalsCard> createState() => _MyApprovalsCardState();
 }
 
-class _MyApprovalsCardState extends State<MyApprovalsCard> {
+class _MyApprovalsCardState extends State<MyApprovalsCard> with AutoRefresh {
   late Future<List<Approval>> _future = Repo.myApprovals();
 
-  void _reload() => setState(() => _future = Repo.myApprovals());
+  @override
+  Future<void> reloadData() async {
+    final f = Repo.myApprovals();
+    setState(() {
+      _future = f;
+    });
+    try {
+      await f;
+    } catch (_) {}
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -229,7 +239,7 @@ class _MyApprovalsCardState extends State<MyApprovalsCard> {
           body = ListTile(
             leading: Icon(Icons.cloud_off_rounded, color: cs.error),
             title: const Text('Could not load the approval status'),
-            trailing: TextButton(onPressed: _reload, child: const Text('Retry')),
+            trailing: TextButton(onPressed: refresh, child: const Text('Retry')),
           );
         } else {
           final all = snap.data!;
@@ -270,7 +280,7 @@ class _MyApprovalsCardState extends State<MyApprovalsCard> {
                     child: Text(widget.placementsOnly ? 'Placement approvals' : 'Approval status',
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                   ),
-                  IconButton(tooltip: 'Refresh', visualDensity: VisualDensity.compact, onPressed: _reload, icon: const Icon(Icons.refresh_rounded, size: 20)),
+                  IconButton(tooltip: 'Refresh', visualDensity: VisualDensity.compact, onPressed: refresh, icon: const Icon(Icons.refresh_rounded, size: 20)),
                 ]),
               ),
               AnimatedSize(duration: const Duration(milliseconds: 250), child: body),

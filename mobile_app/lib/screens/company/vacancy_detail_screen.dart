@@ -7,6 +7,7 @@ import '../../widgets/common.dart';
 import '../../widgets/media.dart';
 import 'applicants_tab.dart';
 import 'vacancy_actions.dart';
+import '../../services/data_sync.dart';
 
 /// Company vacancy detail: cover / category header, pipeline counts, details and
 /// visible actions (Edit, Close / Reopen, Delete, View applicants).
@@ -18,7 +19,7 @@ class VacancyDetailScreen extends StatefulWidget {
   State<VacancyDetailScreen> createState() => _VacancyDetailScreenState();
 }
 
-class _VacancyDetailScreenState extends State<VacancyDetailScreen> {
+class _VacancyDetailScreenState extends State<VacancyDetailScreen> with AutoRefresh {
   late Internship _i = widget.initial;
   List<Application> _apps = [];
   bool _loading = true;
@@ -27,10 +28,11 @@ class _VacancyDetailScreenState extends State<VacancyDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    reloadData();
   }
 
-  Future<void> _load() async {
+  @override
+  Future<void> reloadData() async {
     setState(() {
       _loading = true;
       _error = null;
@@ -51,7 +53,7 @@ class _VacancyDetailScreenState extends State<VacancyDetailScreen> {
 
   Future<void> _applicants([String? status]) async {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => ApplicantsScreen(internship: _i, initialStatus: status)));
-    _load();
+    refresh();
   }
 
   Future<void> _onAction(VacancyAction a) async {
@@ -61,9 +63,9 @@ class _VacancyDetailScreenState extends State<VacancyDetailScreen> {
       case VacancyAction.applicants:
         return _applicants();
       case VacancyAction.edit:
-        if (await VacancyActions.edit(context, _i)) _load();
+        if (await VacancyActions.edit(context, _i)) refresh();
       case VacancyAction.toggle:
-        if (await VacancyActions.toggle(context, _i)) _load();
+        if (await VacancyActions.toggle(context, _i)) refresh();
       case VacancyAction.delete:
         if (await VacancyActions.delete(context, _i) && mounted) Navigator.pop(context, true);
     }
@@ -95,7 +97,7 @@ class _VacancyDetailScreenState extends State<VacancyDetailScreen> {
       if (_error != null)
         Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: NoticeCard(icon: Icons.cloud_off_rounded, title: 'Could not refresh the data', message: _error, onTap: _load),
+          child: NoticeCard(icon: Icons.cloud_off_rounded, title: 'Could not refresh the data', message: _error, onTap: refresh),
         ),
       if (st == 'expired')
         const Padding(
@@ -200,7 +202,7 @@ class _VacancyDetailScreenState extends State<VacancyDetailScreen> {
       },
       child: Scaffold(
         body: RefreshIndicator(
-          onRefresh: _load,
+          onRefresh: refresh,
           child: CustomScrollView(
             slivers: [
               SliverAppBar(

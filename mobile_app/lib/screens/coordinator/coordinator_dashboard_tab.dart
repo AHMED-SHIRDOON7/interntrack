@@ -8,11 +8,13 @@ import '../../utils/ui.dart';
 import '../../widgets/app_shell.dart';
 import '../../widgets/charts.dart';
 import '../../widgets/common.dart';
+import '../common/announcements_screen.dart';
 import 'categories_screen.dart';
 import 'companies_screen.dart';
 import 'internships_admin_screen.dart';
 import 'students_screen.dart';
 import 'summary_charts.dart';
+import '../../services/data_sync.dart';
 
 /// Coordinator dashboard: hero, alerts (pending approvals, inactive placements, certificates
 /// ready), stat cards, charts (status donut, category bars, monthly trend), shortcuts.
@@ -24,7 +26,7 @@ class CoordinatorDashboardTab extends StatefulWidget {
   State<CoordinatorDashboardTab> createState() => _CoordinatorDashboardTabState();
 }
 
-class _CoordinatorDashboardTabState extends State<CoordinatorDashboardTab> {
+class _CoordinatorDashboardTabState extends State<CoordinatorDashboardTab> with AutoRefresh {
   late Future<(Map<String, dynamic>, Map<String, dynamic>)> _future = _load();
 
   Future<(Map<String, dynamic>, Map<String, dynamic>)> _load() async {
@@ -32,9 +34,12 @@ class _CoordinatorDashboardTabState extends State<CoordinatorDashboardTab> {
     return (r[0], r[1]);
   }
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = _load();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
@@ -45,7 +50,7 @@ class _CoordinatorDashboardTabState extends State<CoordinatorDashboardTab> {
 
   Future<void> _push(Widget page) async {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
-    _reload();
+    refresh();
   }
 
   @override
@@ -53,10 +58,10 @@ class _CoordinatorDashboardTabState extends State<CoordinatorDashboardTab> {
     final user = context.watch<AuthProvider>().user;
     final cs = Theme.of(context).colorScheme;
     return RefreshIndicator(
-      onRefresh: _reload,
+      onRefresh: refresh,
       child: FutureView<(Map<String, dynamic>, Map<String, dynamic>)>(
         future: _future,
-        onRetry: _reload,
+        onRetry: refresh,
         loading: const DashboardSkeleton(),
         builder: (data) {
           final d = data.$1;
@@ -174,6 +179,9 @@ class _CoordinatorDashboardTabState extends State<CoordinatorDashboardTab> {
                 const Divider(indent: 16, endIndent: 16, height: 1),
                 _link(Icons.star_outline_rounded, 'Internships', 'Feature or unfeature vacancies',
                     () => _push(const InternshipsAdminScreen())),
+                const Divider(indent: 16, endIndent: 16, height: 1),
+                _link(Icons.campaign_outlined, 'Announcements', 'Post, edit, pin and delete announcements',
+                    () => _push(const AnnouncementsScreen())),
               ]),
             ),
           ];

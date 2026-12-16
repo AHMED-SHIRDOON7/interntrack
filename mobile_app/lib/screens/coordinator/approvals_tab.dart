@@ -7,6 +7,7 @@ import '../../widgets/app_shell.dart';
 import '../../widgets/approval_widgets.dart';
 import '../../widgets/common.dart';
 import '../placements/placement_detail_screen.dart';
+import '../../services/data_sync.dart';
 
 /// Coordinator "Approvals center" (SPEC section 7): tabs Students · Companies · Placements with
 /// count badges, status filter chips, search, swipe or buttons to approve / reject (note required),
@@ -18,7 +19,7 @@ class ApprovalsTab extends StatefulWidget {
   State<ApprovalsTab> createState() => _ApprovalsTabState();
 }
 
-class _ApprovalsTabState extends State<ApprovalsTab> {
+class _ApprovalsTabState extends State<ApprovalsTab> with AutoRefresh {
   static const _types = ['student', 'company', 'placement'];
   static const _statuses = ['pending', 'approved', 'rejected', 'all'];
 
@@ -28,9 +29,12 @@ class _ApprovalsTabState extends State<ApprovalsTab> {
 
   Future<List<Approval>> _load() => Repo.approvals(status: _status == 'all' ? null : _status, q: _search.text.trim());
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = _load();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
@@ -52,7 +56,7 @@ class _ApprovalsTabState extends State<ApprovalsTab> {
       if (!ok || !mounted) return false;
     }
     final done = await runAction(context, () => Repo.decideApproval(a.id, 'approved'));
-    if (done) _reload();
+    if (done) refresh();
     return done;
   }
 
@@ -69,7 +73,7 @@ class _ApprovalsTabState extends State<ApprovalsTab> {
     );
     if (note == null || !mounted) return false;
     final done = await runAction(context, () => Repo.decideApproval(a.id, 'rejected', note: note));
-    if (done) _reload();
+    if (done) refresh();
     return done;
   }
 
@@ -85,7 +89,7 @@ class _ApprovalsTabState extends State<ApprovalsTab> {
     );
     if (!ok || !mounted) return false;
     final done = await runAction(context, () => Repo.decideApproval(a.id, 'pending'));
-    if (done) _reload();
+    if (done) refresh();
     return done;
   }
 
@@ -95,7 +99,7 @@ class _ApprovalsTabState extends State<ApprovalsTab> {
         destructive: true, confirmLabel: 'Delete', icon: Icons.delete_forever_rounded);
     if (!ok || !mounted) return false;
     final done = await runAction(context, () => Repo.deleteApproval(a.id));
-    if (done) _reload();
+    if (done) refresh();
     return done;
   }
 
@@ -110,7 +114,7 @@ class _ApprovalsTabState extends State<ApprovalsTab> {
         onDelete: _delete,
       ),
     );
-    if (changed == true) _reload();
+    if (changed == true) refresh();
   }
 
   // ---------------- UI ----------------
@@ -136,7 +140,7 @@ class _ApprovalsTabState extends State<ApprovalsTab> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: SearchField(controller: _search, hint: 'Search name, email, note…', onSearch: _reload),
+            child: SearchField(controller: _search, hint: 'Search name, email, note…', onSearch: refresh),
           ),
           FilterBar(
             values: _statuses,
@@ -144,13 +148,13 @@ class _ApprovalsTabState extends State<ApprovalsTab> {
             labelOf: _statusLabel,
             onSelected: (s) {
               _status = s;
-              _reload();
+              refresh();
             },
           ),
           Expanded(
             child: FutureView<List<Approval>>(
               future: _future,
-              onRetry: _reload,
+              onRetry: refresh,
               loading: const ListSkeleton(count: 4),
               builder: (all) => Column(
                 children: [
@@ -188,7 +192,7 @@ class _ApprovalsTabState extends State<ApprovalsTab> {
 
   Widget _list(List<Approval> list, String type) {
     return RefreshIndicator(
-      onRefresh: _reload,
+      onRefresh: refresh,
       child: list.isEmpty
           ? EmptyState(
               icon: _status == 'pending' ? Icons.task_alt_rounded : entityTypeIcon(type),
@@ -337,7 +341,9 @@ class _ApprovalDetailSheetState extends State<_ApprovalDetailSheet> {
         if (snap.hasError) {
           return SizedBox(
             height: 320,
-            child: ErrorState(message: snap.error.toString(), onRetry: () => setState(() => _future = Repo.approval(widget.id))),
+            child: ErrorState(message: snap.error.toString(), onRetry: () => setState(() {
+                  _future = Repo.approval(widget.id);
+                })),
           );
         }
         return _content(context, snap.data!);

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
+import 'data_sync.dart';
 import 'mock_backend.dart';
 
 /// Error returned from the API (message is shown to the user)
@@ -49,6 +50,7 @@ class ApiService {
 
   Map<String, String> get _authHeaders => {
         'Accept': 'application/json',
+        'Cache-Control': 'no-cache',
         if (_token != null) 'Authorization': 'Bearer $_token',
       };
 
@@ -64,21 +66,38 @@ class ApiService {
       ? _mock('GET', path, query: query)
       : _send(() => http.get(_uri(path, query), headers: _headers));
 
-  Future<dynamic> post(String path, [Map<String, dynamic>? body]) => AppConfig.useMockData
-      ? _mock('POST', path, body: body)
-      : _send(() => http.post(_uri(path), headers: _headers, body: jsonEncode(body ?? {})));
+  Future<dynamic> post(String path, [Map<String, dynamic>? body]) => _write(
+      path,
+      () => AppConfig.useMockData
+          ? _mock('POST', path, body: body)
+          : _send(() => http.post(_uri(path), headers: _headers, body: jsonEncode(body ?? {}))));
 
-  Future<dynamic> put(String path, [Map<String, dynamic>? body]) => AppConfig.useMockData
-      ? _mock('PUT', path, body: body)
-      : _send(() => http.put(_uri(path), headers: _headers, body: jsonEncode(body ?? {})));
+  Future<dynamic> put(String path, [Map<String, dynamic>? body]) => _write(
+      path,
+      () => AppConfig.useMockData
+          ? _mock('PUT', path, body: body)
+          : _send(() => http.put(_uri(path), headers: _headers, body: jsonEncode(body ?? {}))));
 
-  Future<dynamic> delete(String path) => AppConfig.useMockData
-      ? _mock('DELETE', path)
-      : _send(() => http.delete(_uri(path), headers: _headers));
+  Future<dynamic> delete(String path) => _write(
+      path,
+      () => AppConfig.useMockData
+          ? _mock('DELETE', path)
+          : _send(() => http.delete(_uri(path), headers: _headers)));
+
+  /// Every successful write tells the whole app that server data changed ([DataSync]),
+  /// so all open screens (and the ones underneath) re-fetch. Login / register / logout excluded.
+  Future<dynamic> _write(String path, Future<dynamic> Function() call) async {
+    final res = await call();
+    if (!path.startsWith('/auth/')) DataSync.instance.changed();
+    return res;
+  }
 
   /// Multipart upload (field `file`, SPEC section 5 "Uploads").
   /// Demo mode: the mock receives {"file": <local path>} and stores the path.
-  Future<dynamic> upload(String path, String filePath, {Map<String, String>? fields}) async {
+  Future<dynamic> upload(String path, String filePath, {Map<String, String>? fields}) =>
+      _write(path, () => _upload(path, filePath, fields));
+
+  Future<dynamic> _upload(String path, String filePath, Map<String, String>? fields) async {
     if (AppConfig.useMockData) return _mock('POST', path, body: {'file': filePath, ...?fields});
     final file = File(filePath);
     if (!await file.exists()) throw ApiException('The selected file could not be read.');

@@ -6,6 +6,7 @@ import '../../utils/ui.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/common.dart';
 import '../student/internship_detail_screen.dart';
+import '../../services/data_sync.dart';
 
 /// Coordinator: every internship (open, closed, expired) — search, filter and
 /// Feature / Unfeature (featured vacancies appear in the students' home carousel).
@@ -16,7 +17,7 @@ class InternshipsAdminScreen extends StatefulWidget {
   State<InternshipsAdminScreen> createState() => _InternshipsAdminScreenState();
 }
 
-class _InternshipsAdminScreenState extends State<InternshipsAdminScreen> {
+class _InternshipsAdminScreenState extends State<InternshipsAdminScreen> with AutoRefresh {
   static const _filters = ['all', 'featured', 'open', 'closed'];
   String _filter = 'all';
   final _search = TextEditingController();
@@ -34,16 +35,19 @@ class _InternshipsAdminScreenState extends State<InternshipsAdminScreen> {
     super.dispose();
   }
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = _fetch();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
   }
 
   Future<void> _feature(Internship i) async {
-    if (await runAction(context, () => Repo.featureInternship(i.id, !i.isFeatured))) _reload();
+    if (await runAction(context, () => Repo.featureInternship(i.id, !i.isFeatured))) refresh();
   }
 
   @override
@@ -54,7 +58,7 @@ class _InternshipsAdminScreenState extends State<InternshipsAdminScreen> {
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: SearchField(controller: _search, hint: 'Title, company, location…', onSearch: _reload),
+          child: SearchField(controller: _search, hint: 'Title, company, location…', onSearch: refresh),
         ),
         FilterBar(
           values: _filters,
@@ -62,15 +66,15 @@ class _InternshipsAdminScreenState extends State<InternshipsAdminScreen> {
           labelOf: (s) => s == 'all' ? 'All' : (s == 'featured' ? 'Featured' : statusLabel(s)),
           onSelected: (s) {
             _filter = s;
-            _reload();
+            refresh();
           },
         ),
         Expanded(
           child: RefreshIndicator(
-            onRefresh: _reload,
+            onRefresh: refresh,
             child: FutureView<List<Internship>>(
               future: _future,
-              onRetry: _reload,
+              onRetry: refresh,
               builder: (list) {
                 if (list.isEmpty) {
                   return const EmptyState(
@@ -89,7 +93,7 @@ class _InternshipsAdminScreenState extends State<InternshipsAdminScreen> {
                       onTap: () async {
                         await Navigator.push(context,
                             MaterialPageRoute(builder: (_) => InternshipDetailScreen(initial: i, heroTag: 'admin-${i.id}')));
-                        _reload();
+                        refresh();
                       },
                       extraChips: [
                         if (st != 'open') StatusChip(st, small: true),

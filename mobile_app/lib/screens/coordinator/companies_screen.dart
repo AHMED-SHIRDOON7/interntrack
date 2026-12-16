@@ -7,6 +7,7 @@ import '../../widgets/cards.dart';
 import '../../widgets/common.dart';
 import '../profiles/company_profile_screen.dart';
 import 'account_actions.dart';
+import '../../services/data_sync.dart';
 
 /// Coordinator: all companies — search, status filter, view page, approve, block / unblock.
 class CompaniesScreen extends StatefulWidget {
@@ -16,7 +17,7 @@ class CompaniesScreen extends StatefulWidget {
   State<CompaniesScreen> createState() => _CompaniesScreenState();
 }
 
-class _CompaniesScreenState extends State<CompaniesScreen> {
+class _CompaniesScreenState extends State<CompaniesScreen> with AutoRefresh {
   static const _statuses = ['all', 'pending', 'approved', 'blocked'];
   String _status = 'all';
   final _search = TextEditingController();
@@ -30,16 +31,19 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
     super.dispose();
   }
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = _fetch();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
   }
 
   Future<void> _set(Company c, String to) async {
-    if (await AccountActions.set(context, isStudent: false, id: c.id, name: c.companyName, to: to)) _reload();
+    if (await AccountActions.set(context, isStudent: false, id: c.id, name: c.companyName, to: to)) refresh();
   }
 
   Future<void> _open(Company c) async {
@@ -58,7 +62,7 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
         ),
       ),
     );
-    _reload();
+    refresh();
   }
 
   @override
@@ -69,7 +73,7 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: SearchField(controller: _search, hint: 'Name, email, industry…', onSearch: _reload),
+          child: SearchField(controller: _search, hint: 'Name, email, industry…', onSearch: refresh),
         ),
         FilterBar(
           values: _statuses,
@@ -77,15 +81,15 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
           labelOf: (s) => s == 'all' ? 'All' : statusLabel(s),
           onSelected: (s) {
             _status = s;
-            _reload();
+            refresh();
           },
         ),
         Expanded(
           child: RefreshIndicator(
-            onRefresh: _reload,
+            onRefresh: refresh,
             child: FutureView<List<Company>>(
               future: _future,
-              onRetry: _reload,
+              onRetry: refresh,
               builder: (list) {
                 if (list.isEmpty) {
                   return const EmptyState(

@@ -9,6 +9,7 @@ import '../../widgets/app_shell.dart';
 import '../../widgets/charts.dart';
 import '../../widgets/common.dart';
 import 'vacancy_form_screen.dart';
+import '../../services/data_sync.dart';
 
 class _DashData {
   final Map<String, dynamic> d;
@@ -25,7 +26,7 @@ class CompanyDashboardTab extends StatefulWidget {
   State<CompanyDashboardTab> createState() => _CompanyDashboardTabState();
 }
 
-class _CompanyDashboardTabState extends State<CompanyDashboardTab> {
+class _CompanyDashboardTabState extends State<CompanyDashboardTab> with AutoRefresh {
   late Future<_DashData> _future = _load();
 
   Future<_DashData> _load() async {
@@ -33,13 +34,18 @@ class _CompanyDashboardTabState extends State<CompanyDashboardTab> {
     return _DashData(r[0] as Map<String, dynamic>, r[1] as List<Internship>);
   }
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = _load();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
-    if (mounted) AppShell.of(context)?.refreshBadge();
+    if (!mounted) return;
+    AppShell.of(context)?.refreshBadge();
+    context.read<AuthProvider>().refresh().catchError((_) {}); // account status / completion
   }
 
   void _go(int tab) => AppShell.of(context)?.goTo(tab);
@@ -51,7 +57,7 @@ class _CompanyDashboardTabState extends State<CompanyDashboardTab> {
       return;
     }
     final created = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const VacancyFormScreen()));
-    if (created == true) _reload();
+    if (created == true) refresh();
   }
 
   @override
@@ -59,10 +65,10 @@ class _CompanyDashboardTabState extends State<CompanyDashboardTab> {
     final user = context.watch<AuthProvider>().user;
     final cs = Theme.of(context).colorScheme;
     return RefreshIndicator(
-      onRefresh: _reload,
+      onRefresh: refresh,
       child: FutureView<_DashData>(
         future: _future,
-        onRetry: _reload,
+        onRetry: refresh,
         loading: const DashboardSkeleton(),
         builder: (data) {
           final d = data.d;

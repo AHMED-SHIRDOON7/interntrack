@@ -5,6 +5,7 @@ import '../../services/repository.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/common.dart';
 import 'student_actions.dart';
+import '../../services/data_sync.dart';
 
 /// Saved (bookmarked) internships.
 class SavedScreen extends StatefulWidget {
@@ -16,23 +17,26 @@ class SavedScreen extends StatefulWidget {
   State<SavedScreen> createState() => _SavedScreenState();
 }
 
-class _SavedScreenState extends State<SavedScreen> {
+class _SavedScreenState extends State<SavedScreen> with AutoRefresh {
   late Future<List<Internship>> _future = Repo.savedInternships();
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = Repo.savedInternships();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
   }
 
   Future<void> _unsave(Internship i) async {
-    if (await StudentActions.toggleSave(context, i) != null) _reload();
+    if (await StudentActions.toggleSave(context, i) != null) refresh();
   }
 
   Future<void> _open(Internship i) async {
-    if (await StudentActions.openDetail(context, i, heroPrefix: 'saved')) _reload();
+    if (await StudentActions.openDetail(context, i, heroPrefix: 'saved')) refresh();
   }
 
   @override
@@ -40,10 +44,10 @@ class _SavedScreenState extends State<SavedScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Saved')),
       body: RefreshIndicator(
-        onRefresh: _reload,
+        onRefresh: refresh,
         child: FutureView<List<Internship>>(
           future: _future,
-          onRetry: _reload,
+          onRetry: refresh,
           builder: (list) {
             if (list.isEmpty) {
               return EmptyState(

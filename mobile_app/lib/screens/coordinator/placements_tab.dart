@@ -7,6 +7,7 @@ import '../../widgets/app_shell.dart';
 import '../../widgets/common.dart';
 import '../../widgets/placement_widgets.dart';
 import '../placements/placement_detail_screen.dart';
+import '../../services/data_sync.dart';
 
 /// Coordinator "Placements monitor" (SPEC section 7): search, status chips,
 /// company filter and the "no report 7+ days" flag.
@@ -17,7 +18,7 @@ class PlacementsMonitorTab extends StatefulWidget {
   State<PlacementsMonitorTab> createState() => _PlacementsMonitorTabState();
 }
 
-class _PlacementsMonitorTabState extends State<PlacementsMonitorTab> {
+class _PlacementsMonitorTabState extends State<PlacementsMonitorTab> with AutoRefresh {
   static const _statuses = ['all', 'pending_approval', 'ongoing', 'completed', 'terminated', 'rejected'];
 
   final _search = TextEditingController();
@@ -33,9 +34,12 @@ class _PlacementsMonitorTabState extends State<PlacementsMonitorTab> {
         q: _search.text.trim(),
       );
 
-  Future<void> _reload() async {
+  @override
+  Future<void> reloadData() async {
     final f = _load();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}
@@ -52,12 +56,12 @@ class _PlacementsMonitorTabState extends State<PlacementsMonitorTab> {
     final picked = await showAppSheet<Object>(context, builder: (_) => const _CompanyPicker());
     if (picked == null) return; // dismissed
     _company = picked is Company ? picked : null; // false = "All companies"
-    _reload();
+    refresh();
   }
 
   Future<void> _open(Placement p) async {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => PlacementDetailScreen(id: p.id)));
-    _reload();
+    refresh();
   }
 
   @override
@@ -66,7 +70,7 @@ class _PlacementsMonitorTabState extends State<PlacementsMonitorTab> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: SearchField(controller: _search, hint: 'Search student, internship, company…', onSearch: _reload),
+          child: SearchField(controller: _search, hint: 'Search student, internship, company…', onSearch: refresh),
         ),
         FilterBar(
           values: _statuses,
@@ -74,7 +78,7 @@ class _PlacementsMonitorTabState extends State<PlacementsMonitorTab> {
           labelOf: (s) => s == 'all' ? 'All' : statusLabel(s),
           onSelected: (s) {
             _status = s;
-            _reload();
+            refresh();
           },
         ),
         SizedBox(
@@ -89,7 +93,7 @@ class _PlacementsMonitorTabState extends State<PlacementsMonitorTab> {
                 selected: _inactiveOnly,
                 onSelected: (v) {
                   _inactiveOnly = v;
-                  _reload();
+                  refresh();
                 },
               ),
               const SizedBox(width: 8),
@@ -102,7 +106,7 @@ class _PlacementsMonitorTabState extends State<PlacementsMonitorTab> {
                     ? null
                     : () {
                         _company = null;
-                        _reload();
+                        refresh();
                       },
               ),
             ],
@@ -110,10 +114,10 @@ class _PlacementsMonitorTabState extends State<PlacementsMonitorTab> {
         ),
         Expanded(
           child: RefreshIndicator(
-            onRefresh: _reload,
+            onRefresh: refresh,
             child: FutureView<List<Placement>>(
               future: _future,
-              onRetry: _reload,
+              onRetry: refresh,
               builder: (list) {
                 if (list.isEmpty) {
                   return const EmptyState(
@@ -177,7 +181,9 @@ class _CompanyPickerState extends State<_CompanyPicker> {
               return ListTile(
                 title: const Text('Could not load companies'),
                 trailing: TextButton(
-                    onPressed: () => setState(() => _future = Repo.coordinatorCompanies()), child: const Text('Retry')),
+                    onPressed: () => setState(() {
+                          _future = Repo.coordinatorCompanies();
+                        }), child: const Text('Retry')),
               );
             }
             return Column(children: [

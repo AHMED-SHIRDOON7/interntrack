@@ -10,7 +10,7 @@ One Git repository: https://github.com/AHMED-SHIRDOON7/interntrack (**public** �
 
 ## Repository layout
 ```
-<repo>/                        e.g. C:\Users\kc\InternTrack
+<repo>/                        C:\Users\HP\InternTrack
 ├── mobile_app/                Flutter app (run every flutter command from here)
 │   ├── lib/  test/  android/
 │   └── tools/api_workflow_test.sh
@@ -20,10 +20,11 @@ One Git repository: https://github.com/AHMED-SHIRDOON7/interntrack (**public** �
 ├── README.md                  setup on a new PC
 └── CLAUDE.md                  this file (mobile_app/CLAUDE.md only points here)
 ```
-**Backend served through a junction:** Apache serves `C:\xampp\htdocs\internship_api`, which on a PC is a directory junction
-to `<repo>\backend` (`mklink /J C:\xampp\htdocs\internship_api <repo>\backend`). Edit the files in `backend/`; the URL stays
-`http://<host>/internship_api/index.php`. (On the original dev PC the old folders `C:\Users\kc\internship_mobile_app` and
-`C:\xampp\htdocs\internship_api` may still exist as plain folders — the repo is the copy that counts.)
+**Backend served through a junction:** Apache (XAMPP) serves `C:\xampp\htdocs\internship_api`, a directory junction
+to `C:\Users\HP\InternTrack\backend` (`mklink /J C:\xampp\htdocs\internship_api C:\Users\HP\InternTrack\backend`).
+Edit the files in `backend/`; the URL is `http://<host>/internship_api/index.php`.
+Current PC: database `internship_db` is imported (14 tables) and `http://localhost/internship_api/index.php/health`
+returns `"database":"OK"`.
 
 - **UI language: English only. Reply to the developer in Somali.** (SPEC section 6: every visible text — labels, buttons, validation, snackbars, dialogs, notifications, mock data, API messages, certificate PDF — is clear professional English; keep Somali person, company and city names.)
 - Frontend: `mobile_app/`
@@ -31,9 +32,11 @@ to `<repo>\backend` (`mklink /J C:\xampp\htdocs\internship_api <repo>\backend`).
 - Uploads: `backend/uploads/{avatars,covers,logos,cv,internships,announcements,reports}/` (random file names, images jpg/png/webp ≤ 5 MB, PDF ≤ 10 MB, old file deleted on replace; `uploads/.htaccess` blocks scripts). Git keeps only `.htaccess` and each folder's `.gitkeep` — uploaded files are ignored. DB stores `uploads/...` paths; responses add full URLs in `*_url` keys built from the request host.
 - **Real API is the default.** Server URL is a runtime setting (`mobile_app/lib/services/server_config.dart`, shared_preferences keys `server_url`, `use_mock_data`; default `AppConfig.defaultBaseUrl` in `mobile_app/lib/config.dart`, currently `http://192.168.10.115/internship_api/index.php`): Settings → Server URL (also a link on Login) with **Test connection** (GET /health) and a **Demo mode** switch (in-memory mock). Tests set `use_mock_data: true`.
 - API workflow test (from the repo root, Git Bash): `bash mobile_app/tools/api_workflow_test.sh` (curl against the real DB, cleans up after itself; uses `C:\xampp\htdocs\internship_api\uploads` = the junction).
-- Flutter SDK: always use the full path `C:\flutter_windows_3.44.0-stable\flutter\bin\flutter.bat` (plain `flutter` on PATH is broken). Dart: `...\flutter\bin\dart.bat`. Run them inside `mobile_app/`.
-- Don't run the app; the user runs it on their emulator. Do run `flutter.bat analyze` (0 errors) and `flutter.bat test` in `mobile_app/`.
-- Don't run the app; the user runs it on their emulator. Do run `flutter.bat analyze` (0 errors) and `flutter.bat test`.
+- Flutter SDK: **Flutter 3.50.1** (Dart 3.14) is on PATH — use plain `flutter` / `dart`. Run them inside `mobile_app/`.
+- Don't run the app; the user runs it on their emulator. Do run `flutter analyze` (0 issues) and `flutter test` in `mobile_app/`.
+- Release build: `flutter build apk --release --split-per-abi` → `mobile_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` (phones).
+  Android toolchain (Flutter 3.50 minimums: Gradle ≥ 9.3.1, AGP ≥ 9.1.1, Kotlin ≥ 2.4.10, Java 17): Gradle 9.5.0
+  (`android/gradle/wrapper/gradle-wrapper.properties`), AGP 9.3.1 + Kotlin 2.4.20 (`android/settings.gradle.kts`).
 
 ## 3 roles (SPEC section 1)
 | Role key | UI name | Registers in app? | Does |
@@ -66,6 +69,7 @@ services/api_service.dart   HTTP + Bearer token + multipart `upload()` (field `f
 services/server_config.dart Server URL + Demo mode (shared_preferences), normalize(), media(url, path), test() via GET /health
 services/mock_backend.dart  in-memory fake of every SPEC endpoint + rules;  mock_seed.dart = SPEC section 8 seed
 services/repository.dart    Repo: typed method for EVERY endpoint (uploads return (model, message) records)
+services/data_sync.dart     DataSync (fired by ApiService after every successful write) + AutoRefresh mixin = THE refresh pattern
 providers/                  auth_provider.dart (login with role, register, profile, photo / cover upload + remove, CV), theme_provider.dart
 theme/app_theme.dart        AppColors, CategoryPalette, AppRadius, softShadow, AppTheme.light/.dark (Poppins), page transitions
 utils/ui.dart               status → tone/icon/label, labels, fmtDate/timeAgo/deadlineText, showMsg, runAction, confirm, confirmLogout
@@ -124,7 +128,8 @@ Mock data resets every time the app restarts. Tests: `mobile_app/test/widget_tes
 - Status chips always have an icon: primary = selected/approved/verified/completed/ongoing/open; secondary = pending/submitted/
   shortlisted/interview/needs_revision/pending_approval; neutral outline = withdrawn/closed; error outline = rejected/blocked/terminated.
 - No hardcoded colours in screens (use `colorScheme`, `AppColors`, category colours); white on gradients/category colours is OK.
+- **Refresh pattern:** every data screen `with AutoRefresh`: `reloadData()` assigns the new future inside a block-body `setState(() { _future = f; })` (never `setState(() => _future = f)` — returns a Future, screen is not rebuilt); call `refresh()` for pull-to-refresh / retry / filters / after actions. Writes auto-refresh all open screens via `DataSync`.
 - Every list: pull-to-refresh, skeleton, EmptyState, ErrorState + retry. Every action: snackbar (`runAction`); destructive → `confirm(destructive: true)`.
 - No overflow at 360 px width; text scale clamped to 1.3 (nav labels 1.1). Use short `ShellTab.nav` labels.
-- Flutter 3.44 APIs: `CardThemeData`, `DialogThemeData`, `TabBarThemeData`, `WidgetStateProperty`, `Color.withValues`, `DropdownButtonFormField(initialValue:)`.
+- Flutter 3.50 APIs (code written for 3.44, still valid): `CardThemeData`, `DialogThemeData`, `TabBarThemeData`, `WidgetStateProperty`, `Color.withValues`, `DropdownButtonFormField(initialValue:)`.
 - Packages: http, provider, shared_preferences, intl, google_fonts, flutter_animate, fl_chart, file_picker, pdf, printing, image_picker, cached_network_image, url_launcher.
