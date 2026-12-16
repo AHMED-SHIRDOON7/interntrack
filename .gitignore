@@ -1,0 +1,46 @@
+# ---------- Flutter / Dart ----------
+build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+coverage/
+*.apk
+*.aab
+app.*.symbols
+app.*.map.json
+**/ios/Flutter/.last_build_id
+
+# ---------- Android / Gradle ----------
+.gradle/
+.kotlin/
+local.properties
+key.properties
+*.jks
+*.keystore
+**/android/app/debug
+**/android/app/profile
+**/android/app/release
+
+# ---------- IDE / OS ----------
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
+*.swp
+
+# ---------- Personal / secrets ----------
+.claude/settings.local.json
+.env
+.env.*
+
+# ---------- Backend uploads: keep the folders, never the user files ----------
+backend/uploads/**
+!backend/uploads/*/
+!backend/uploads/.htaccess
+!backend/uploads/**/.gitkeep

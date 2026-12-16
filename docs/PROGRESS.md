@@ -1,0 +1,98 @@
+# InternTrack – Progress checklist (real PHP + MySQL backend)
+
+Resume from the first unticked item. Source of truth: `docs/SPEC.md`.
+
+## Stage 1 – PHP backend (`backend/`, served as `C:\xampp\htdocs\internship_api`)
+- [x] core: media URLs (`*_url`), uploads helper, notify(ref_id), token revoke
+- [x] uploads/ folders + `.htaccess` (no PHP execution)
+- [x] routes/auth.php – login, register student/company, logout, me, PUT /profile, PUT /profile/password
+- [x] routes/uploads.php – photo, cover (POST/DELETE), CV, internship cover, announcement image, report attachment
+- [x] routes/dashboard.php – dashboard per role + notifications
+- [x] routes/categories.php – CRUD
+- [x] routes/internships.php – list/detail/company list/CRUD/status/feature/saved
+- [x] routes/applications.php – apply, student list, withdraw, company list, detail, status pipeline
+- [x] routes/progress.php – reports list/add/edit/review/comment + evaluate
+- [x] routes/coordinator.php – students/companies management + reports summary
+- [x] curl test of every endpoint (alta@gmail.com / 123, 3 roles) + test data cleaned up — 203 checks passed (15 Dec 2026)
+
+## Stage 2 – Flutter on the real API
+- [x] default = real API; mock kept as "Demo mode" switch (Server URL screen), `GET /health` added
+- [x] Server URL setting (Settings + Login link), saved, "Test connection"
+- [x] ApiService multipart upload; mock accepts the same upload endpoints
+- [x] image_picker (gallery + camera); network images with placeholders
+
+## Stage 3 – Facebook-style profiles
+- [x] ProfileHeader (cover + overlapping avatar + camera badge + change/remove sheets)
+- [x] own profile for 3 roles
+- [x] public views: student (company/coordinator), company page (student/coordinator)
+
+## Stage 4 – Company module
+- [x] Dashboard (stats, applicants-per-vacancy chart, quick actions)
+- [x] Vacancies CRUD (FAB, form with category picker + cover image, ⋮ menu, detail actions)
+- [x] Applicants pipeline (5 tabs with counts) + applicant profile + actions (shortlist / interview sheet / select / reject)
+- [x] Interns: placement detail – review reports, evaluate (5 sliders), complete / terminate
+
+## Stage 5 – Coordinator module
+- [x] Dashboard (stats, charts, alerts)
+- [x] Approvals + Placements on real API
+- [x] Students management, Companies management (search/filter, profile, verify/approve, block/unblock)
+- [x] Categories CRUD (icon grid + color picker)
+- [x] Announcements CRUD with image, audience, pin; Feature/Unfeature internships
+- [x] Reports: charts + Export PDF
+- [x] Issue certificate
+
+## Stage 6 – Verify
+- [x] `flutter analyze` → No issues · `flutter test` → 22 tests passed (incl. new company + coordinator smoke tests at 360 px, text ×1.3, light/dark) · `php -l` on all 19 PHP files → no syntax errors
+- [x] full workflow with curl against the real DB: `bash mobile_app/tools/api_workflow_test.sh` → **54 passed, 0 failed**; all test rows/files removed afterwards (15 Dec 2026)
+- [x] CLAUDE.md updated
+
+## Automated workflow test (real API)
+`bash mobile_app/tools/api_workflow_test.sh` (Git Bash; Apache + MySQL running). It snapshots the DB, runs the steps below
+with curl, then deletes every row and uploaded file it created and restores the seed accounts' photos.
+
+0. GET /health → database OK
+1. Login alta@gmail.com / 123 as student, company and coordinator
+2. Upload profile photo + cover photo for each role (URLs reachable) + student CV (PDF)
+3. Company posts a vacancy + cover image
+4. Student applies (CV attached)
+5. Company: shortlist → schedule interview → select (placement = pending_approval)
+6. Coordinator approves the placement (→ ongoing)
+7. Student submits weekly report + image attachment
+8. Company approves the report
+9. Company evaluates (5 criteria → 92 %) and marks the placement completed
+10. Coordinator issues the certificate (ITP-YYYY-0001); student sees the certificate number
+11. New student + new company register (pending: cannot apply / post) → coordinator verifies / approves → status changes; photo / cover upload
+12. Company + coordinator dashboards, reports summary (certificates = 1)
+
+## Manual test checklist (phone / emulator, real API)
+Before: XAMPP Apache + MySQL on; phone on the same Wi-Fi; Login → "Server: … · Change" → enter the laptop IP → **Test connection** → Save.
+
+**Student (alta@gmail.com / 123, role Student)**
+- [ ] Profile → camera badge → take / choose photo; "Change cover" → cover photo; remove both again
+- [ ] Profile → My CV → upload PDF → "Open / download CV"
+- [ ] Explore → open a vacancy → tap the company card → company page (cover, logo, open internships)
+- [ ] Apply (attach CV) → Applications shows "Pending"
+- [ ] After selection + approval: My internship → weekly report with Camera / Gallery / PDF attachment
+- [ ] After completion + certificate: download the certificate PDF
+
+**Company (alta@gmail.com / 123, role Company)**
+- [ ] Home: stat cards, "Applicants per vacancy" chart, quick actions
+- [ ] Vacancies → "+ Post vacancy": category picker grid, cover image, dates → Publish
+- [ ] Vacancy ⋮ menu: Edit · Close / Reopen · View applicants · Delete (confirm)
+- [ ] Applicants tabs New / Shortlisted / Interview / Selected / Rejected (counts change)
+- [ ] Applicant: View full profile, open CV, Shortlist → Interview (date, time, location) → Select ("awaiting coordinator approval") / Reject with note
+- [ ] Interns → placement: approve / request revision of a weekly report, Evaluate (5 sliders + recommendation, then "Update evaluation"), Complete / Terminate
+
+**Coordinator (alta@gmail.com / 123, role Coordinator)**
+- [ ] Home: alerts (pending approvals, inactive placements, certificates ready), stat cards, 3 charts
+- [ ] Approvals: approve the selected placement
+- [ ] Drawer → Students / Companies: search, filter, view profile, Verify / Approve, Block (confirm) / Unblock
+- [ ] Drawer → Categories: add (icon grid + colour), edit, deactivate, delete a used category → clear "used by N internship(s)" message
+- [ ] Drawer → Announcements: new with image, audience, pin; edit; delete
+- [ ] Drawer → Internships: star = Feature / Unfeature (company gets a notification)
+- [ ] Placements → completed + evaluated placement → Issue certificate
+- [ ] Reports: charts + Export PDF / Share
+
+**All roles**
+- [ ] Register a new student and a new company (pending banner) → coordinator verifies → they can act
+- [ ] Settings → Server URL → wrong IP → Test connection shows a clear error; Demo mode switch works offline

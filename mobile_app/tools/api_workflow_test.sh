@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# InternTrack – end-to-end workflow test against the REAL PHP + MySQL API (XAMPP).
+# Run from Git Bash:   bash mobile_app/tools/api_workflow_test.sh
+# Needs: Apache + MySQL running, seeded accounts alta@gmail.com / 123 (all 3 roles).
+# Every row and file the test creates is removed at the end; seed rows are kept.
+set -u
+B=${API:-http://localhost/internship_api/index.php}
+PHP=/c/xampp/php/php.exe
+MYSQL="/c/xampp/mysql/bin/mysql.exe -uroot internship_db -N -B"
+UPLOADS=/c/xampp/htdocs/internship_api/uploads
+WORK=$(mktemp -d); WIN=$(cygpath -w "$WORK")
+PASS=0; FAIL=0
+
+# ---------- fixtures ----------
+$PHP -r 'file_put_contents($argv[1], base64_decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="));' "$WIN\\img.png"
+printf '%%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%%%EOF\n' > "$WORK/cv.pdf"
+
+# ---------- helpers ----------
+call() { # method path token [json]
+  local args=(-s -X "$1" "$B$2" -H "Content-Type: application/json" -w $'\n%{http_code}')
+  [ -n "$3" ] && args+=(-H "Authorization: Bearer $3")
+  [ -n "${4:-}" ] && args+=(-d "$4")
+  local out; out=$(curl.exe "${args[@]}"); CODE=${out##*$'\n'}; BODY=${out%$'\n'*}
+}
+up() { # path token file
+  local out; out=$(curl.exe -s -X POST "$B$1" -H "Authorization: Bearer $2" -F "file=@$WIN\\$3" -w $'\n%{http_code}')
+  CODE=${out##*$'\n'}; BODY=${out%$'\n'*}
+}
+j() { printf '%s' "$BODY" | $PHP -r '$d=json_decode(stream_get_contents(STDIN),true); $v=$d; foreach(explode(".",$argv[1]) as $k){ $v=(is_array($v)&&array_key_exists($k,$v))?$v[$k]:null;} echo is_bool($v)?($v?"true":"false"):(is_array($v)?json_encode($v):$v);' "$1"; }
+expect() { if [ "$CODE" = "$1" ]; then PASS=$((PASS+1)); echo "PASS [$CODE] $2 — $(j message)"; else FAIL=$((FAIL+1)); echo "FAIL [$CODE != $1] $2 :: $(printf '%s' "$BODY" | head -c 300)"; fi; }
+check() { if [ "$2" = "$3" ]; then PASS=$((PASS+1)); echo "PASS   $1 = $2"; else FAIL=$((FAIL+1)); echo "FAIL   $1: got '$2' expected '$3'"; fi; }
+reach() { local c; c=$(curl.exe -s -o /dev/null -w '%{http_code}' "$1"); check "$2 reachable" "$c" 200; }
+login() { call POST /auth/login "" "{\"email\":\"$1\",\"password\":\"$2\",\"role\":\"$3\"}"; expect 200 "login $3 $1"; TOKEN=$(j data.token); }
+
+# ---------- snapshot (for cleanup) ----------
+TABLES="api_tokens notifications approvals progress_reports evaluations placements saved_internships applications internships announcements categories students companies"
+declare -A START
+for t in $TABLES; do START[$t]=$($MYSQL -e "SELECT COALESCE(MAX(id),0)+1 FROM $t"); done
+SEED_STU=$($MYSQL -e "SELECT CONCAT_WS('|',IFNULL(photo,''),IFNULL(cover_photo,''),IFNULL(cv_file,'')) FROM students WHERE id=1")
+SEED_CO=$($MYSQL -e "SELECT CONCAT_WS('|',IFNULL(logo,''),IFNULL(cover_photo,'')) FROM companies WHERE id=1")
+SEED_K=$($MYSQL -e "SELECT CONCAT_WS('|',IFNULL(photo,''),IFNULL(cover_photo,'')) FROM coordinators WHERE id=1")
+find "$UPLOADS" -type f ! -name .htaccess | sort > "$WORK/files_before.txt"
+
+echo "== 0. Server";            call GET /health ""; expect 200 "health"; check "database" "$(j data.database)" OK
+echo "== 1. Login (alta in all 3 roles)"
+login alta@gmail.com 123 student;     S=$TOKEN
+login alta@gmail.com 123 company;     C=$TOKEN
+login alta@gmail.com 123 coordinator; K=$TOKEN
+
+echo "== 2. Profile photo + cover for each role"
+for who in S C K; do
+  tok=${!who}
+  up /profile/photo "$tok" img.png; expect 200 "$who upload photo"; reach "$(j data.photo_url)" "$who photo_url"
+  up /profile/cover "$tok" img.png; expect 200 "$who upload cover"; reach "$(j data.cover_photo_url)" "$who cover_photo_url"
+done
+up /student/cv "$S" cv.pdf; expect 200 "student upload CV"; reach "$(j data.cv_file_url)" "cv_file_url"
+
+echo "== 3. Company posts a vacancy (+ cover image)"
+DL=$(date -d "+14 days" +%F)
+call GET /categories "$C"; CAT=$(j data.0.id)
+call POST /internships "$C" "{\"title\":\"Workflow Test Flutter Intern\",\"category_id\":$CAT,\"description\":\"Build mobile screens with Flutter and REST APIs for our clients.\",\"location\":\"Mogadishu\",\"work_type\":\"hybrid\",\"slots\":1,\"duration_weeks\":4,\"deadline\":\"$DL\"}"
+expect 201 "create vacancy"; I=$(j data.id)
+up /internships/$I/cover "$C" img.png; expect 200 "vacancy cover"; reach "$(j data.cover_image_url)" "cover_image_url"
+
+echo "== 4. Student applies"
+call POST /internships/$I/apply "$S" '{"cover_letter":"I am very interested in this internship and I have Flutter experience.","attach_cv":true}'
+expect 201 "apply"; A=$(j data.id)
+
+echo "== 5. Company: shortlist → interview → select"
+FUT=$(date -d "+2 days" +"%F 10:00:00")
+call PUT /applications/$A/status "$C" '{"status":"shortlisted"}'; expect 200 "shortlist"
+call PUT /applications/$A/status "$C" "{\"status\":\"interview\",\"interview_date\":\"$FUT\",\"interview_location\":\"Head office, KM4\",\"interview_note\":\"Bring your laptop\"}"; expect 200 "schedule interview"
+call PUT /applications/$A/status "$C" '{"status":"selected"}'; expect 200 "select"; P=$(j data.placement_id)
+check "placement_status" "$(j data.placement_status)" pending_approval
+
+echo "== 6. Coordinator approves the placement"
+call GET "/approvals?entity_type=placement&status=pending" "$K"; expect 200 "pending placement approvals"; AP=$(j data.0.id)
+call PUT /approvals/$AP "$K" '{"status":"approved","note":"Approved - good match"}'; expect 200 "approve placement"
+call GET /placements/$P "$S"; check "placement status" "$(j data.status)" ongoing
+
+echo "== 7. Student weekly report (+ attachment)"
+call POST /placements/$P/progress "$S" "{\"week_no\":1,\"report_date\":\"$(date +%F)\",\"tasks\":\"Set up the Flutter project and built the login screen.\",\"skills_learned\":\"Provider, REST\",\"hours\":30}"
+expect 201 "submit report"; R=$(j data.id)
+up /progress/$R/attachment "$S" img.png; expect 200 "report attachment"
+
+echo "== 8. Company reviews the report"
+call PUT /progress/$R/review "$C" '{"status":"approved","comment":"Good work"}'; expect 200 "approve report"
+
+echo "== 9. Company evaluates + completes"
+call POST /placements/$P/evaluate "$C" '{"punctuality":5,"teamwork":4,"technical_skills":5,"communication":4,"attitude":5,"recommendation":"highly_recommended","comments":"Excellent intern"}'
+expect 200 "evaluate"; check "overall_score" "$(j data.overall_score)" 92
+call PUT /placements/$P/status "$C" '{"status":"completed"}'; expect 200 "complete placement"
+
+echo "== 10. Coordinator issues the certificate; student sees it"
+call POST /placements/$P/certificate "$K"; expect 200 "issue certificate"; CERT=$(j data.certificate_no)
+call GET /placements/$P "$S"; check "student sees certificate" "$(j data.certificate_no)" "$CERT"
+call GET /notifications "$S"; expect 200 "student notifications"
+
+echo "== 11. Register new student + company → coordinator verifies / approves"
+call POST /auth/register/student "" '{"full_name":"Workflow Student","email":"wf.student@test.so","password":"secret123","phone":"615000001","institution":"SIMAD University","department":"Computer Science","level":3}'
+expect 201 "register student"; NS=$(j data.token); NSID=$(j data.user.id); check "new student status" "$(j data.user.status)" pending
+call POST /internships/$I/apply "$NS" '{"cover_letter":"I am very interested in this internship and I have Flutter experience."}'; expect 403 "pending student cannot apply"
+call POST /auth/register/company "" '{"company_name":"Workflow Co","email":"wf.company@test.so","password":"secret123","phone":"615000002","contact_person":"Ayaan","industry":"Technology","address":"Hodan, Mogadishu"}'
+expect 201 "register company"; NC=$(j data.token); NCID=$(j data.user.id)
+call POST /internships "$NC" "{\"title\":\"Should fail\",\"category_id\":$CAT,\"description\":\"Pending companies cannot post vacancies yet.\",\"location\":\"Mogadishu\",\"work_type\":\"onsite\",\"slots\":1,\"duration_weeks\":4,\"deadline\":\"$DL\"}"; expect 403 "pending company cannot post"
+call PUT /coordinator/students/$NSID/status "$K" '{"status":"verified"}'; expect 200 "verify student"
+call PUT /coordinator/companies/$NCID/status "$K" '{"status":"approved"}'; expect 200 "approve company"
+call GET /auth/me "$NS"; check "student now" "$(j data.status)" verified
+call GET /auth/me "$NC"; check "company now" "$(j data.status)" approved
+up /profile/photo "$NS" img.png; expect 200 "new student photo"
+up /profile/cover "$NC" img.png; expect 200 "new company cover"
+
+echo "== 12. Dashboards + reports"
+call GET /dashboard "$C"; expect 200 "company dashboard"
+call GET /dashboard "$K"; expect 200 "coordinator dashboard"
+call GET /reports/summary "$K"; expect 200 "reports summary"; check "certificates" "$(j data.totals.certificates)" 1
+
+# ---------- cleanup ----------
+echo "== Cleanup"
+for t in $TABLES; do $MYSQL -e "DELETE FROM $t WHERE id >= ${START[$t]}; ALTER TABLE $t AUTO_INCREMENT = ${START[$t]};"; done
+IFS='|' read -r a b c <<< "$SEED_STU"; $MYSQL -e "UPDATE students SET photo=NULLIF('$a',''), cover_photo=NULLIF('$b',''), cv_file=NULLIF('$c','') WHERE id=1"
+IFS='|' read -r a b <<< "$SEED_CO";  $MYSQL -e "UPDATE companies SET logo=NULLIF('$a',''), cover_photo=NULLIF('$b','') WHERE id=1"
+IFS='|' read -r a b <<< "$SEED_K";   $MYSQL -e "UPDATE coordinators SET photo=NULLIF('$a',''), cover_photo=NULLIF('$b','') WHERE id=1"
+find "$UPLOADS" -type f ! -name .htaccess | sort > "$WORK/files_after.txt"
+comm -13 "$WORK/files_before.txt" "$WORK/files_after.txt" | while read -r f; do rm -f "$f"; done
+rm -rf "$WORK"
+echo "Rows left: $($MYSQL -e "SELECT CONCAT('students=',(SELECT COUNT(*) FROM students),' companies=',(SELECT COUNT(*) FROM companies),' internships=',(SELECT COUNT(*) FROM internships),' placements=',(SELECT COUNT(*) FROM placements),' tokens=',(SELECT COUNT(*) FROM api_tokens))")"
+echo; echo "RESULT: $PASS passed, $FAIL failed"
+[ "$FAIL" = 0 ]
