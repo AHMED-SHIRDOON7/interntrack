@@ -48,7 +48,7 @@ class _SplashScreenState extends State<SplashScreen> {
       child: Scaffold(
         body: Container(
           width: double.infinity,
-          decoration: const BoxDecoration(gradient: AppColors.brandGradient),
+          color: context.tokens.header,
           child: SafeArea(
             child: Column(
               children: [
@@ -57,21 +57,20 @@ class _SplashScreenState extends State<SplashScreen> {
                   width: 104,
                   height: 104,
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: AppColors.white,
                     borderRadius: BorderRadius.circular(32),
-                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 30, offset: const Offset(0, 12))],
                   ),
-                  child: const Icon(Icons.work_history_rounded, size: 54, color: AppColors.primary),
+                  child: Icon(Icons.work_history_rounded, size: 54, color: context.tokens.header),
                 )
                     .animate()
                     .scale(begin: const Offset(0.4, 0.4), duration: 650.ms, curve: Curves.elasticOut)
                     .fadeIn(duration: 300.ms)
                     .then()
-                    .shimmer(duration: 700.ms, color: AppColors.secondary.withValues(alpha: 0.35)),
+                    .shimmer(duration: 700.ms, color: AppColors.white.withValues(alpha: 0.5)),
                 const SizedBox(height: 24),
                 const Text(
                   AppConfig.appName,
-                  style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w700, letterSpacing: 0.5),
+                  style: TextStyle(color: AppColors.white, fontSize: 32, fontWeight: FontWeight.w700, letterSpacing: 0.5),
                 ).animate().fadeIn(delay: 200.ms, duration: 400.ms).slideY(begin: 0.4, curve: Curves.easeOutCubic),
                 const SizedBox(height: 6),
                 Padding(
@@ -79,7 +78,7 @@ class _SplashScreenState extends State<SplashScreen> {
                   child: Text(
                     AppConfig.appTagline,
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 13.5),
+                    style: TextStyle(color: AppColors.white.withValues(alpha: 0.85), fontSize: 13.5),
                   ),
                 ).animate().fadeIn(delay: 350.ms, duration: 400.ms),
                 const SizedBox(height: 28),
@@ -94,8 +93,8 @@ class _SplashScreenState extends State<SplashScreen> {
                       builder: (_, v, __) => LinearProgressIndicator(
                         value: v,
                         minHeight: 3,
-                        color: AppColors.secondary,
-                        backgroundColor: Colors.white.withValues(alpha: 0.25),
+                        color: AppColors.white,
+                        backgroundColor: AppColors.white.withValues(alpha: 0.25),
                       ),
                     ),
                   ),
@@ -103,12 +102,12 @@ class _SplashScreenState extends State<SplashScreen> {
                 const Spacer(flex: 3),
                 Text(
                   'Tap to continue',
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 12.5),
+                  style: TextStyle(color: AppColors.white.withValues(alpha: 0.7), fontSize: 12.5),
                 ).animate(onPlay: (c) => c.repeat(reverse: true)).fade(begin: 0.4, end: 1, duration: 900.ms),
                 const SizedBox(height: 8),
                 Text(
                   AppConfig.agencyName,
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 11.5),
+                  style: TextStyle(color: AppColors.white.withValues(alpha: 0.55), fontSize: 11.5),
                 ),
                 const SizedBox(height: 16),
               ],

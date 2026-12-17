@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../models/models.dart';
 import '../../services/repository.dart';
 import '../../utils/ui.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/cards.dart';
 import '../../widgets/common.dart';
 import '../../widgets/media.dart';
 import 'applicants_tab.dart';
@@ -74,8 +76,6 @@ class _VacancyDetailScreenState extends State<VacancyDetailScreen> with AutoRefr
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final c = categoryColor(_i.categoryColor);
-    final dark = Color.alphaBlend(Colors.black.withValues(alpha: 0.4), c);
     final st = VacancyActions.statusOf(_i);
     int count(String s) => _apps.where((a) => a.status == s).length;
     final pipeline = [
@@ -87,10 +87,21 @@ class _VacancyDetailScreenState extends State<VacancyDetailScreen> with AutoRefr
     ];
 
     final body = <Widget>[
-      Text(_i.title, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, height: 1.25)),
-      const SizedBox(height: 8),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        CategoryIconBox(icon: _i.categoryIcon, color: _i.categoryColor, size: 56),
+        const SizedBox(width: 12),
+        Expanded(child: Text(_i.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, height: 1.25))),
+      ]),
+      const SizedBox(height: 12),
+      if (_i.coverImage != null) ...[
+        ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          child: AppImage(_i.coverImage, height: 160, width: double.infinity, fallback: const SizedBox.shrink()),
+        ),
+        const SizedBox(height: 12),
+      ],
       Wrap(spacing: 6, runSpacing: 6, children: [
-        Pill(_i.categoryName, color: c, icon: categoryIcon(_i.categoryIcon)),
+        Pill(_i.categoryName),
         StatusChip(st, small: true),
         if (_i.isFeatured) const Pill('Featured', icon: Icons.star_rounded),
       ]),
@@ -156,7 +167,7 @@ class _VacancyDetailScreenState extends State<VacancyDetailScreen> with AutoRefr
                   child: Padding(
                     padding: const EdgeInsets.all(10),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Icon(icon, size: 20, color: statusColor(context, s)),
+                      Icon(icon, size: 20, color: cs.primary),
                       const Spacer(),
                       AnimatedCounter(n, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
                       Text(label,
@@ -207,9 +218,6 @@ class _VacancyDetailScreenState extends State<VacancyDetailScreen> with AutoRefr
             slivers: [
               SliverAppBar(
                 pinned: true,
-                expandedHeight: 190,
-                backgroundColor: dark,
-                foregroundColor: Colors.white,
                 leading: BackButton(onPressed: () => Navigator.pop(context, true)),
                 actions: [
                   PopupMenuButton<VacancyAction>(
@@ -218,31 +226,6 @@ class _VacancyDetailScreenState extends State<VacancyDetailScreen> with AutoRefr
                     itemBuilder: (ctx) => VacancyActions.menu(ctx, _i, withView: false),
                   ),
                 ],
-                flexibleSpace: FlexibleSpaceBar(
-                  background: Stack(fit: StackFit.expand, children: [
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [c, dark]),
-                      ),
-                      child: Align(
-                        alignment: const Alignment(0.9, 0.2),
-                        child: Icon(categoryIcon(_i.categoryIcon), size: 150, color: Colors.white.withValues(alpha: 0.12)),
-                      ),
-                    ),
-                    if (_i.coverImage != null) ...[
-                      AppImage(_i.coverImage, fallback: const SizedBox.shrink()),
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [dark.withValues(alpha: 0.45), dark.withValues(alpha: 0.2), dark.withValues(alpha: 0.6)],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ]),
-                ),
               ),
               if (_loading) const SliverToBoxAdapter(child: LinearProgressIndicator(minHeight: 2)),
               SliverPadding(

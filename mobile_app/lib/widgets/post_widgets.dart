@@ -54,7 +54,7 @@ class ReactionIcon extends StatelessWidget {
         border: Border.all(color: Theme.of(context).colorScheme.surface, width: 1.5),
       ),
       alignment: Alignment.center,
-      child: Icon(st.icon, size: size * 0.55, color: Colors.white),
+      child: Icon(st.icon, size: size * 0.55, color: AppColors.white),
     );
   }
 }
@@ -232,10 +232,6 @@ class _PostCardState extends State<PostCard> {
     return Card(
       key: ValueKey('post-${p.id}'),
       clipBehavior: Clip.antiAlias,
-      shape: p.pinned
-          ? RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.card), side: BorderSide(color: cs.secondary.withValues(alpha: 0.6), width: 1.2))
-          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -490,11 +486,6 @@ class LatestPostBanner extends StatelessWidget {
     final text = post.title == null ? post.text : '${post.title} — ${post.text}';
     return Bouncy(
       child: Card(
-        color: Color.alphaBlend(cs.secondary.withValues(alpha: 0.10), cs.surface),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          side: BorderSide(color: cs.secondary.withValues(alpha: 0.4)),
-        ),
         child: InkWell(
           key: const ValueKey('latest-post-banner'),
           borderRadius: BorderRadius.circular(AppRadius.card),
@@ -522,7 +513,7 @@ class LatestPostBanner extends StatelessWidget {
                   Text('See all posts', style: TextStyle(color: cs.primary, fontWeight: FontWeight.w700, fontSize: 12.5)),
                 ]),
               ),
-              Icon(Icons.dynamic_feed_rounded, color: cs.secondary),
+              Icon(Icons.dynamic_feed_rounded, color: cs.onSurfaceVariant),
             ]),
           ),
         ),

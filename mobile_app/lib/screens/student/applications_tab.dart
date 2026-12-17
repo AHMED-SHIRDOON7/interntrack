@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../models/models.dart';
 import '../../services/repository.dart';
@@ -242,43 +241,46 @@ class InterviewCard extends StatelessWidget {
     final online = loc.toLowerCase().contains('online') || loc.contains('http') || loc.contains('meet.');
     final d = DateTime.tryParse(app.interviewDate ?? '');
     final daysTo = d == null ? null : DateTime(d.year, d.month, d.day).difference(DateUtils.dateOnly(DateTime.now())).inDays;
+    final cs = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(AppSpace.s + 2),
       decoration: BoxDecoration(
-        gradient: AppColors.accentGradient,
-        borderRadius: BorderRadius.circular(18),
+        color: cs.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: cs.outlineVariant),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // interview = needs attention → amber date tile
           Container(
             width: 54,
             padding: const EdgeInsets.symmetric(vertical: 6),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+            decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(AppRadius.input)),
             child: Column(
               children: [
                 Text(d == null ? '-' : '${d.day}',
                     textScaler: TextScaler.noScaling,
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.primary, height: 1.1)),
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: cs.onSecondaryContainer, height: 1.1)),
                 Text(d == null ? '' : const ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][d.month - 1],
                     textScaler: TextScaler.noScaling,
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.slate500)),
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: cs.onSecondaryContainer)),
               ],
             ),
-          ).animate(onPlay: (c) => c.repeat(reverse: true)).scale(end: const Offset(1.04, 1.04), duration: 900.ms),
-          const SizedBox(width: 12),
+          ),
+          const SizedBox(width: AppSpace.s),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   daysTo == null ? 'Interview' : (daysTo == 0 ? 'Interview · Today!' : 'Interview · in $daysTo ${daysTo == 1 ? 'day' : 'days'}'),
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 4),
-                _line(Icons.schedule_rounded, fmtDateTime(app.interviewDate)),
-                _line(online ? Icons.videocam_rounded : Icons.place_rounded, loc),
-                if (app.interviewNote != null) _line(Icons.sticky_note_2_outlined, app.interviewNote!),
+                _line(context, Icons.schedule_rounded, fmtDateTime(app.interviewDate)),
+                _line(context, online ? Icons.videocam_rounded : Icons.place_rounded, loc),
+                if (app.interviewNote != null) _line(context, Icons.sticky_note_2_outlined, app.interviewNote!),
               ],
             ),
           ),
@@ -287,17 +289,20 @@ class InterviewCard extends StatelessWidget {
     );
   }
 
-  Widget _line(IconData icon, String text) => Padding(
-        padding: const EdgeInsets.only(top: 3),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, size: 15, color: Colors.white.withValues(alpha: 0.9)),
-            const SizedBox(width: 6),
-            Expanded(child: Text(text, style: TextStyle(color: Colors.white.withValues(alpha: 0.95), fontSize: 12.5))),
-          ],
-        ),
-      );
+  Widget _line(BuildContext context, IconData icon, String text) {
+    final c = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Padding(
+      padding: const EdgeInsets.only(top: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 15, color: c),
+          const SizedBox(width: 6),
+          Expanded(child: Text(text, style: TextStyle(color: c, fontSize: 12.5))),
+        ],
+      ),
+    );
+  }
 }
 
 /// pending → shortlisted → interview → selected (rejected/withdrawn shown as stopped).

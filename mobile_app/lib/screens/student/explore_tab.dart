@@ -88,11 +88,10 @@ class _ExploreTabState extends State<ExploreTab> with AutoRefresh {
               group('Category', [
                 for (final c in _categories)
                   ChoiceChip(
-                    avatar: Icon(categoryIcon(c.icon), size: 16, color: cat == c.id ? Colors.white : categoryColor(c.color)),
+                    avatar: Icon(categoryIcon(c.icon),
+                        size: 16, color: cat == c.id ? Theme.of(context).colorScheme.onPrimary : categoryColor(c.color)),
                     label: Text(c.name),
                     selected: cat == c.id,
-                    selectedColor: categoryColor(c.color),
-                    labelStyle: cat == c.id ? const TextStyle(color: Colors.white, fontWeight: FontWeight.w600) : null,
                     onSelected: (v) => setSheet(() => cat = v ? c.id : null),
                   ),
               ]),
@@ -196,11 +195,10 @@ class _ExploreTabState extends State<ExploreTab> with AutoRefresh {
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
-                    avatar: Icon(categoryIcon(c.icon), size: 16, color: _categoryId == c.id ? Colors.white : categoryColor(c.color)),
+                    avatar: Icon(categoryIcon(c.icon),
+                        size: 16, color: _categoryId == c.id ? Theme.of(context).colorScheme.onPrimary : categoryColor(c.color)),
                     label: Text(c.name),
                     selected: _categoryId == c.id,
-                    selectedColor: categoryColor(c.color),
-                    labelStyle: _categoryId == c.id ? const TextStyle(color: Colors.white, fontWeight: FontWeight.w600) : null,
                     onSelected: (v) {
                       _categoryId = v ? c.id : null;
                       refresh();

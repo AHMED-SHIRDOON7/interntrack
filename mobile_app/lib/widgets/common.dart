@@ -22,13 +22,11 @@ class StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final (Color bg, Color fg, Color border) = switch (statusTone(status)) {
-      StatusTone.primary => (cs.primary, cs.onPrimary, cs.primary),
-      StatusTone.secondary => (cs.secondary, cs.onSecondary, cs.secondary),
-      StatusTone.neutral => (Colors.transparent, cs.onSurfaceVariant, cs.outline),
-      StatusTone.error => (Colors.transparent, cs.error, cs.error),
-    };
+    final fg = statusColor(context, status);
+    final neutral = statusTone(status) == StatusTone.neutral;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final bg = neutral ? Colors.transparent : fg.withValues(alpha: dark ? 0.16 : 0.12);
+    final border = neutral ? Theme.of(context).colorScheme.outline : Colors.transparent;
     final fs = small ? 10.5 : 11.5;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 250),
@@ -36,7 +34,7 @@ class StatusChip extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(AppRadius.pill),
-        border: Border.all(color: border, width: 1.2),
+        border: Border.all(color: border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -57,7 +55,8 @@ class StatusChip extends StatelessWidget {
   }
 }
 
-/// Small rounded tag. [color] = category accent (tinted), [onGradient] = white glass.
+/// Small rounded tag. Neutral by default; [color] = a status / attention tone (amber, success),
+/// [onGradient] = white on the solid header.
 class Pill extends StatelessWidget {
   final String text;
   final IconData? icon;
@@ -68,9 +67,9 @@ class Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final fg = onGradient ? Colors.white : (color ?? cs.onSurfaceVariant);
+    final fg = onGradient ? AppColors.white : (color ?? cs.onSurfaceVariant);
     final bg = onGradient
-        ? Colors.white.withValues(alpha: 0.18)
+        ? AppColors.white.withValues(alpha: 0.18)
         : color != null
             ? categoryTint(context, color!)
             : cs.surfaceContainer;
@@ -79,7 +78,7 @@ class Pill extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(AppRadius.pill),
-        border: onGradient ? Border.all(color: Colors.white.withValues(alpha: 0.35)) : null,
+        border: onGradient ? Border.all(color: AppColors.white.withValues(alpha: 0.35)) : null,
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         if (icon != null) ...[Icon(icon, size: 14, color: fg), const SizedBox(width: 4)],
@@ -125,19 +124,17 @@ class IconText extends StatelessWidget {
 }
 
 // =============================================================
-//  GRADIENT HERO CARD  (glassy circles on a brand gradient)
+//  HEADER CARD  (the ONLY solid primary-blue block: top header / greeting)
 // =============================================================
-class GradientHeroCard extends StatelessWidget {
+class HeaderCard extends StatelessWidget {
   final String title;
   final String? subtitle;
   final List<String> lines;
   final Widget? leading;
   final Widget? trailing;
   final Widget? bottom;
-  final bool accent;
-  final Gradient? gradient;
   final EdgeInsets margin;
-  const GradientHeroCard({
+  const HeaderCard({
     super.key,
     required this.title,
     this.subtitle,
@@ -145,82 +142,70 @@ class GradientHeroCard extends StatelessWidget {
     this.leading,
     this.trailing,
     this.bottom,
-    this.accent = false,
-    this.gradient,
-    this.margin = const EdgeInsets.only(bottom: 16),
+    this.margin = const EdgeInsets.only(bottom: AppSpace.m),
   });
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
+    final soft = t.onHeader.withValues(alpha: 0.85);
     return Container(
       margin: margin,
-      decoration: BoxDecoration(
-        gradient: gradient ?? (accent ? AppColors.accentGradient : AppColors.brandGradient),
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [BoxShadow(color: AppColors.primary.withValues(alpha: 0.28), blurRadius: 22, offset: const Offset(0, 10))],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: Stack(
-          children: [
-            const Positioned(right: -40, top: -40, child: _GlassCircle(150, 0.10)),
-            const Positioned(right: 50, bottom: -60, child: _GlassCircle(120, 0.07)),
-            const Positioned(left: -30, bottom: -50, child: _GlassCircle(90, 0.05)),
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      if (leading != null) ...[leading!, const SizedBox(width: 14)],
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (subtitle != null)
-                              Text(subtitle!,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 12.5)),
-                            Text(title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700, height: 1.25)),
-                          ],
-                        ),
-                      ),
-                      if (trailing != null) ...[const SizedBox(width: 10), trailing!],
-                    ],
-                  ),
-                  if (lines.isNotEmpty) const SizedBox(height: 10),
-                  for (final l in lines)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(l, style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 13)),
-                    ),
-                  if (bottom != null) ...[const SizedBox(height: 14), bottom!],
-                ],
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpace.m + 4),
+      decoration: BoxDecoration(color: t.header, borderRadius: BorderRadius.circular(AppRadius.card)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (leading != null) ...[leading!, const SizedBox(width: AppSpace.s)],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (subtitle != null)
+                      Text(subtitle!, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: soft, fontSize: 12.5)),
+                    Text(title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: t.onHeader, fontSize: 19, fontWeight: FontWeight.w700, height: 1.25)),
+                  ],
+                ),
               ),
+              if (trailing != null) ...[const SizedBox(width: AppSpace.s), trailing!],
+            ],
+          ),
+          if (lines.isNotEmpty) const SizedBox(height: AppSpace.xs),
+          for (final l in lines)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(l, style: TextStyle(color: soft, fontSize: 13)),
             ),
-          ],
-        ),
+          if (bottom != null) ...[const SizedBox(height: AppSpace.s), bottom!],
+        ],
       ),
     );
   }
 }
 
-class _GlassCircle extends StatelessWidget {
+/// Small rounded square with an icon on a 12% tint of [color] (default primary).
+class IconBadge extends StatelessWidget {
+  final IconData icon;
+  final Color? color;
   final double size;
-  final double alpha;
-  const _GlassCircle(this.size, this.alpha);
+  const IconBadge(this.icon, {super.key, this.color, this.size = 36});
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: alpha)),
-      );
+  Widget build(BuildContext context) {
+    final c = color ?? Theme.of(context).colorScheme.primary;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: categoryTint(context, c), borderRadius: BorderRadius.circular(size * 0.3)),
+      child: Icon(icon, color: c, size: size * 0.52),
+    );
+  }
 }
 
 // =============================================================
@@ -244,14 +229,14 @@ class AnimatedCounter extends StatelessWidget {
   }
 }
 
+/// Small equal stat card: blue icon, big number, short label. No arrows, no colour per card.
+/// [attention] = the number needs action → amber.
 class StatCard extends StatelessWidget {
   final String label;
   final num value;
   final IconData icon;
   final String suffix;
-
-  /// accent colour (default: primary). Use secondary for "needs attention".
-  final Color? color;
+  final bool attention;
   final VoidCallback? onTap;
   const StatCard({
     super.key,
@@ -259,14 +244,13 @@ class StatCard extends StatelessWidget {
     required this.value,
     required this.icon,
     this.suffix = '',
-    this.color,
+    this.attention = false,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final accent = color ?? cs.primary;
     return Bouncy(
       enabled: onTap != null,
       child: Card(
@@ -274,28 +258,23 @@ class StatCard extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(AppSpace.s + 2),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(color: categoryTint(context, accent), borderRadius: BorderRadius.circular(12)),
-                      child: Icon(icon, color: accent, size: 20),
-                    ),
-                    const Spacer(),
-                    if (onTap != null) Icon(Icons.arrow_outward_rounded, color: cs.onSurfaceVariant, size: 18),
-                  ],
-                ),
-                const SizedBox(height: 10),
+                Icon(icon, color: cs.primary, size: 22),
+                const SizedBox(height: AppSpace.xs),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: AnimatedCounter(value,
-                      suffix: suffix, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: cs.onSurface, height: 1.1)),
+                      suffix: suffix,
+                      style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w700,
+                          color: attention && value > 0 ? context.tokens.pending : cs.onSurface,
+                          height: 1.1)),
                 ),
                 const SizedBox(height: 2),
                 Text(label,
@@ -307,6 +286,115 @@ class StatCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+// =============================================================
+//  NEEDS ATTENTION  (amber counts, only items with count > 0)
+// =============================================================
+class AttentionItem {
+  final int count;
+  final String label;
+  final IconData icon;
+  final VoidCallback? onTap;
+  const AttentionItem(this.count, this.label, this.icon, {this.onTap});
+}
+
+/// "Needs attention" card: one row per item with count > 0 (amber number, tap → the list).
+/// When nothing needs action it shows one small "All caught up" line.
+class NeedsAttention extends StatelessWidget {
+  final List<AttentionItem> items;
+  final String doneMessage;
+  const NeedsAttention(this.items, {super.key, this.doneMessage = 'All caught up'});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final shown = items.where((i) => i.count > 0).toList();
+    if (shown.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: AppSpace.m, left: 4),
+        child: Row(children: [
+          Icon(Icons.check_circle_outline_rounded, size: 18, color: context.tokens.success),
+          const SizedBox(width: AppSpace.xs),
+          Expanded(child: Text(doneMessage, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13))),
+        ]),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeader('Needs attention'),
+        Card(
+          margin: const EdgeInsets.only(bottom: AppSpace.m),
+          child: Column(children: [
+            for (var k = 0; k < shown.length; k++) ...[
+              if (k > 0) const Divider(indent: AppSpace.m, endIndent: AppSpace.m, height: 1),
+              InkWell(
+                onTap: shown[k].onTap,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpace.m, vertical: AppSpace.s),
+                  child: Row(children: [
+                    Icon(shown[k].icon, size: 20, color: cs.onSurfaceVariant),
+                    const SizedBox(width: AppSpace.s),
+                    Expanded(
+                      child: Text(shown[k].label,
+                          maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+                    ),
+                    const SizedBox(width: AppSpace.xs),
+                    CountBadge(shown[k].count),
+                    if (shown[k].onTap != null) Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
+                  ]),
+                ),
+              ),
+            ],
+          ]),
+        ),
+      ],
+    );
+  }
+}
+
+/// Amber pill with a number (needs action / unread).
+class CountBadge extends StatelessWidget {
+  final int count;
+  const CountBadge(this.count, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      constraints: const BoxConstraints(minWidth: 26),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(color: cs.secondary, borderRadius: BorderRadius.circular(AppRadius.pill)),
+      child: Text('$count',
+          textAlign: TextAlign.center,
+          textScaler: TextScaler.noScaling,
+          style: TextStyle(color: cs.onSecondary, fontWeight: FontWeight.w700, fontSize: 12.5)),
+    );
+  }
+}
+
+/// Simple list card for "Manage" sections: icon + label + chevron.
+class LinkList extends StatelessWidget {
+  final List<(IconData, String, VoidCallback)> links;
+  const LinkList(this.links, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Column(children: [
+        for (var k = 0; k < links.length; k++) ...[
+          if (k > 0) const Divider(indent: AppSpace.m, endIndent: AppSpace.m, height: 1),
+          ListTile(
+            leading: Icon(links[k].$1),
+            title: Text(links[k].$2, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: links[k].$3,
+          ),
+        ],
+      ]),
     );
   }
 }
@@ -361,9 +449,9 @@ class ProgressRing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final track = onGradient ? Colors.white.withValues(alpha: 0.25) : cs.surfaceContainerHighest;
-    final value = color ?? (onGradient ? cs.secondary : cs.primary);
-    final textColor = onGradient ? Colors.white : cs.onSurface;
+    final track = onGradient ? AppColors.white.withValues(alpha: 0.25) : cs.surfaceContainerHighest;
+    final value = color ?? (onGradient ? AppColors.white : cs.primary);
+    final textColor = onGradient ? AppColors.white : cs.onSurface;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: percent.clamp(0, 100) / 100),
       duration: const Duration(milliseconds: 1200),
@@ -601,16 +689,15 @@ class InfoRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final accent = color ?? cs.primary;
+    final accent = color ?? cs.onSurfaceVariant;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 7),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.all(7),
-            decoration: BoxDecoration(color: categoryTint(context, accent, 0.10, 0.2), borderRadius: BorderRadius.circular(10)),
-            child: Icon(icon, size: 16, color: accent),
+          Padding(
+            padding: const EdgeInsets.only(top: 6, left: 2, right: 2),
+            child: Icon(icon, size: 18, color: accent),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -936,7 +1023,7 @@ class SearchField extends StatelessWidget {
   }
 }
 
-/// Tinted notice card (primary or secondary accent).
+/// Plain notice card; the icon is tinted primary (info) or amber ([secondary] = needs attention).
 class NoticeCard extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -961,23 +1048,14 @@ class NoticeCard extends StatelessWidget {
     return Bouncy(
       enabled: onTap != null,
       child: Card(
-        color: Color.alphaBlend(accent.withValues(alpha: 0.10), cs.surface),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          side: BorderSide(color: accent.withValues(alpha: 0.4)),
-        ),
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(AppSpace.s + 2),
             child: Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
-                  child: Icon(icon, color: secondary ? cs.onSecondary : cs.onPrimary, size: 20),
-                ),
-                const SizedBox(width: 14),
+                IconBadge(icon, color: accent, size: 40),
+                const SizedBox(width: AppSpace.s),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

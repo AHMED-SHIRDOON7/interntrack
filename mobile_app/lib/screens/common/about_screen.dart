@@ -21,12 +21,12 @@ class AboutScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          GradientHeroCard(
+          HeaderCard(
             leading: Container(
               width: 56,
               height: 56,
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
-              child: const Icon(Icons.work_history_rounded, color: AppColors.primary, size: 30),
+              decoration: BoxDecoration(color: AppColors.white, borderRadius: BorderRadius.circular(18)),
+              child: Icon(Icons.work_history_rounded, color: context.tokens.header, size: 30),
             ).animate().rotate(begin: -0.1, duration: 600.ms, curve: Curves.elasticOut),
             subtitle: 'Version ${AppConfig.version}',
             title: AppConfig.appName,

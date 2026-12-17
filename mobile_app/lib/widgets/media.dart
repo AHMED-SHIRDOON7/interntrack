@@ -71,16 +71,16 @@ Future<void> showImageViewer(BuildContext context, String src, {String? title}) 
     MaterialPageRoute(
       fullscreenDialog: true,
       builder: (_) => Scaffold(
-        backgroundColor: Colors.black,
+        backgroundColor: AppColors.black,
         appBar: AppBar(
-          backgroundColor: Colors.black,
-          foregroundColor: Colors.white,
+          backgroundColor: AppColors.black,
+          foregroundColor: AppColors.white,
           title: title == null ? null : Text(title),
         ),
         body: Center(
           child: InteractiveViewer(
             maxScale: 5,
-            child: AppImage(src, fit: BoxFit.contain, fallback: const Icon(Icons.broken_image_outlined, color: Colors.white54, size: 64)),
+            child: AppImage(src, fit: BoxFit.contain, fallback: Icon(Icons.broken_image_outlined, color: AppColors.white.withValues(alpha: 0.54), size: 64)),
           ),
         ),
       ),
@@ -88,9 +88,5 @@ Future<void> showImageViewer(BuildContext context, String src, {String? title}) 
   );
 }
 
-/// Brand gradient used when there is no cover photo.
-const coverFallbackGradient = LinearGradient(
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-  colors: [AppColors.primary, AppColors.primaryDark, Color(0xFF0B2E6B)],
-);
+/// Solid header colour used when there is no cover photo.
+Color coverFallbackColor(BuildContext context) => context.tokens.header;

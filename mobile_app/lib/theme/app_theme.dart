@@ -2,57 +2,129 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 /// =============================================================
-///  InternTrack DESIGN SYSTEM  (docs/SPEC.md section 6)
-///  Brand (UI chrome): Primary #1565C0 · Secondary #F59E0B
-///  Category palette: ONLY for category icons, chips, card accents, charts.
-///  Error red: only validation errors + destructive actions.
-///  Screens use Theme.of(context).colorScheme — no hardcoded colors.
+///  InternTrack DESIGN SYSTEM  (docs/SPEC.md section 6) — ONE calm colour system.
+///  Every colour of the app lives in this file. Screens use
+///  Theme.of(context).colorScheme or context.tokens — never hex values.
+///
+///  Primary (blue)  light #2563EB · dark #60A5FA  → main buttons, active tab / nav item,
+///                   links, stat-card icons, the top header (header uses [AppColors.headerDark] in dark mode).
+///  Accent (amber)  #F59E0B → ONLY "needs attention": pending, interview, pinned, unread badges, action counts.
+///  Status (chips/badges only): success #16A34A · error #DC2626 · pending = amber.
+///  Category colours: ONLY the small category icon (icon tinted, background 12%).
 /// =============================================================
 class AppColors {
   AppColors._();
 
   // brand
-  static const primary = Color(0xFF1565C0);
-  static const primaryDark = Color(0xFF0D47A1);
-  static const primaryLightTone = Color(0xFF5B9BF0); // same blue, lighter (dark-mode contrast)
-  static const secondary = Color(0xFFF59E0B);
+  static const primary = Color(0xFF2563EB); // blue-600 (light mode)
+  static const primaryDarkMode = Color(0xFF60A5FA); // blue-400 (dark mode)
+  static const headerDark = Color(0xFF1D4ED8); // blue-700: solid header in dark mode (white text stays readable)
+  static const accent = Color(0xFFF59E0B); // amber: needs attention
 
-  // neutrals (slate)
-  static const slate50 = Color(0xFFF8FAFC);
-  static const slate100 = Color(0xFFF1F5F9);
-  static const slate200 = Color(0xFFE2E8F0);
-  static const slate300 = Color(0xFFCBD5E1);
-  static const slate400 = Color(0xFF94A3B8);
-  static const slate500 = Color(0xFF64748B);
-  static const slate600 = Color(0xFF475569);
-  static const slate700 = Color(0xFF334155);
-  static const slate800 = Color(0xFF1E293B);
-  static const slate900 = Color(0xFF0F172A);
+  // status (small chips / badges only)
+  static const success = Color(0xFF16A34A);
+  static const error = Color(0xFFDC2626);
+  static const pending = accent;
+  // dark-mode text tones of the same status colours (readable on #111A2E)
+  static const successDarkMode = Color(0xFF4ADE80);
+  static const errorDarkMode = Color(0xFFF87171);
 
-  // dark mode (SPEC): background #0B1220, surface #151E2E
+  // light neutrals
+  static const lightBackground = Color(0xFFF8FAFC);
+  static const lightCard = Color(0xFFFFFFFF);
+  static const lightBorder = Color(0xFFE2E8F0);
+  static const lightText = Color(0xFF0F172A);
+  static const lightTextSecondary = Color(0xFF64748B);
+  static const lightMuted = Color(0xFFF1F5F9); // input fill / skeleton / neutral chip background
+  static const lightOutline = Color(0xFFCBD5E1); // input outline
+
+  // dark neutrals
   static const darkBackground = Color(0xFF0B1220);
-  static const darkSurface = Color(0xFF151E2E);
-  static const darkSurfaceHigh = Color(0xFF1F2A3D);
-  static const darkSurfaceHighest = Color(0xFF2A3650);
+  static const darkCard = Color(0xFF111A2E);
+  static const darkBorder = Color(0xFF1E293B);
+  static const darkText = Color(0xFFF1F5F9);
+  static const darkTextSecondary = Color(0xFF94A3B8);
+  static const darkMuted = Color(0xFF18233A);
+  static const darkOutline = Color(0xFF334155);
 
   // post reactions (Facebook-style): like = primary blue, love = rose, care = amber
   static const reactionLove = Color(0xFFF43F5E);
-  static const reactionCare = Color(0xFFF59E0B);
+  static const reactionCare = accent;
 
-  // error (validation + destructive only)
-  static const error = Color(0xFFD32F2F);
-  static const errorDarkMode = Color(0xFFF87171);
+  // fixed colours for things drawn outside the theme (PDF, image overlays)
+  static const white = Color(0xFFFFFFFF);
+  static const black = Color(0xFF000000);
+}
 
-  static const brandGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [primary, primaryDark],
+/// Colours the Material ColorScheme has no slot for (read with `context.tokens`).
+@immutable
+class AppTokens extends ThemeExtension<AppTokens> {
+  /// Solid background of the top header / greeting area (+ white text on it).
+  final Color header;
+  final Color onHeader;
+
+  /// Status colours for small chips and badges.
+  final Color success;
+  final Color pending;
+  final Color error;
+
+  const AppTokens({
+    required this.header,
+    required this.onHeader,
+    required this.success,
+    required this.pending,
+    required this.error,
+  });
+
+  static const light = AppTokens(
+    header: AppColors.primary,
+    onHeader: AppColors.white,
+    success: AppColors.success,
+    pending: AppColors.accent,
+    error: AppColors.error,
   );
-  static const accentGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [primary, secondary],
+
+  static const dark = AppTokens(
+    header: AppColors.headerDark,
+    onHeader: AppColors.white,
+    success: AppColors.successDarkMode,
+    pending: AppColors.accent,
+    error: AppColors.errorDarkMode,
   );
+
+  @override
+  AppTokens copyWith({Color? header, Color? onHeader, Color? success, Color? pending, Color? error}) => AppTokens(
+        header: header ?? this.header,
+        onHeader: onHeader ?? this.onHeader,
+        success: success ?? this.success,
+        pending: pending ?? this.pending,
+        error: error ?? this.error,
+      );
+
+  @override
+  AppTokens lerp(AppTokens? other, double t) {
+    if (other == null) return this;
+    return AppTokens(
+      header: Color.lerp(header, other.header, t)!,
+      onHeader: Color.lerp(onHeader, other.onHeader, t)!,
+      success: Color.lerp(success, other.success, t)!,
+      pending: Color.lerp(pending, other.pending, t)!,
+      error: Color.lerp(error, other.error, t)!,
+    );
+  }
+}
+
+extension AppTokensX on BuildContext {
+  AppTokens get tokens => Theme.of(this).extension<AppTokens>() ?? AppTokens.light;
+}
+
+/// Spacing scale (8 / 12 / 16 / 24).
+class AppSpace {
+  AppSpace._();
+  static const double xs = 8;
+  static const double s = 12;
+  static const double m = 16;
+  static const double l = 24;
 }
 
 /// Vibrant category accents (SPEC section 6).
@@ -94,20 +166,20 @@ class CategoryPalette {
 
 class AppRadius {
   AppRadius._();
-  static const double card = 20;
-  static const double input = 14;
-  static const double button = 14;
+  static const double card = 16;
+  static const double input = 12;
+  static const double button = 12;
   static const double pill = 100;
 }
 
-/// Soft shadow used by cards.
+/// Very soft card shadow in light mode, none in dark mode.
 List<BoxShadow> softShadow(BuildContext context, {double strength = 1}) {
-  final dark = Theme.of(context).brightness == Brightness.dark;
+  if (Theme.of(context).brightness == Brightness.dark) return const [];
   return [
     BoxShadow(
-      color: (dark ? Colors.black : AppColors.slate900).withValues(alpha: (dark ? 0.35 : 0.06) * strength),
-      blurRadius: 18,
-      offset: const Offset(0, 6),
+      color: AppColors.lightText.withValues(alpha: 0.04 * strength),
+      blurRadius: 8,
+      offset: const Offset(0, 2),
     ),
   ];
 }
@@ -141,82 +213,83 @@ class AppTheme {
   static const lightScheme = ColorScheme(
     brightness: Brightness.light,
     primary: AppColors.primary,
-    onPrimary: Colors.white,
-    primaryContainer: Color(0xFFDCE8F8),
-    onPrimaryContainer: AppColors.primaryDark,
-    secondary: AppColors.secondary,
-    onSecondary: AppColors.slate900,
+    onPrimary: AppColors.white,
+    primaryContainer: Color(0xFFDBEAFE),
+    onPrimaryContainer: Color(0xFF1E3A8A),
+    secondary: AppColors.accent,
+    onSecondary: AppColors.lightText,
     secondaryContainer: Color(0xFFFEF3C7),
     onSecondaryContainer: Color(0xFF78350F),
-    tertiary: AppColors.primary,
-    onTertiary: Colors.white,
+    tertiary: AppColors.success,
+    onTertiary: AppColors.white,
     error: AppColors.error,
-    onError: Colors.white,
-    errorContainer: Color(0xFFFDECEC),
-    onErrorContainer: Color(0xFF8C1D1D),
-    surface: Colors.white,
-    onSurface: AppColors.slate900,
-    surfaceDim: AppColors.slate100,
-    surfaceBright: Colors.white,
-    surfaceContainerLowest: Colors.white,
-    surfaceContainerLow: AppColors.slate50,
-    surfaceContainer: AppColors.slate100,
-    surfaceContainerHigh: AppColors.slate100,
-    surfaceContainerHighest: AppColors.slate200,
-    onSurfaceVariant: AppColors.slate500,
-    outline: AppColors.slate300,
-    outlineVariant: AppColors.slate200,
-    shadow: Colors.black,
-    scrim: Colors.black,
-    inverseSurface: AppColors.slate800,
-    onInverseSurface: AppColors.slate100,
-    inversePrimary: Color(0xFF90CAF9),
-    surfaceTint: Colors.transparent,
+    onError: AppColors.white,
+    errorContainer: Color(0xFFFEE2E2),
+    onErrorContainer: Color(0xFF7F1D1D),
+    surface: AppColors.lightCard,
+    onSurface: AppColors.lightText,
+    surfaceDim: AppColors.lightMuted,
+    surfaceBright: AppColors.lightCard,
+    surfaceContainerLowest: AppColors.lightCard,
+    surfaceContainerLow: AppColors.lightBackground,
+    surfaceContainer: AppColors.lightMuted,
+    surfaceContainerHigh: AppColors.lightMuted,
+    surfaceContainerHighest: AppColors.lightBorder,
+    onSurfaceVariant: AppColors.lightTextSecondary,
+    outline: AppColors.lightOutline,
+    outlineVariant: AppColors.lightBorder,
+    shadow: AppColors.black,
+    scrim: AppColors.black,
+    inverseSurface: AppColors.lightText,
+    onInverseSurface: AppColors.darkText,
+    inversePrimary: AppColors.primaryDarkMode,
+    surfaceTint: Color(0x00000000),
   );
 
   static const darkScheme = ColorScheme(
     brightness: Brightness.dark,
-    primary: AppColors.primaryLightTone,
+    primary: AppColors.primaryDarkMode,
     onPrimary: AppColors.darkBackground,
-    primaryContainer: AppColors.primary,
-    onPrimaryContainer: Colors.white,
-    secondary: AppColors.secondary,
+    primaryContainer: AppColors.headerDark,
+    onPrimaryContainer: AppColors.white,
+    secondary: AppColors.accent,
     onSecondary: AppColors.darkBackground,
-    secondaryContainer: Color(0xFF4A3410),
+    secondaryContainer: Color(0xFF3F2E0C),
     onSecondaryContainer: Color(0xFFFDE68A),
-    tertiary: AppColors.primaryLightTone,
+    tertiary: AppColors.successDarkMode,
     onTertiary: AppColors.darkBackground,
     error: AppColors.errorDarkMode,
     onError: AppColors.darkBackground,
-    errorContainer: Color(0xFF4C1D1D),
-    onErrorContainer: Color(0xFFFFCDD2),
-    surface: AppColors.darkSurface,
-    onSurface: AppColors.slate50,
+    errorContainer: Color(0xFF3F1518),
+    onErrorContainer: Color(0xFFFECACA),
+    surface: AppColors.darkCard,
+    onSurface: AppColors.darkText,
     surfaceDim: AppColors.darkBackground,
-    surfaceBright: AppColors.darkSurfaceHighest,
+    surfaceBright: AppColors.darkMuted,
     surfaceContainerLowest: AppColors.darkBackground,
     surfaceContainerLow: AppColors.darkBackground,
-    surfaceContainer: AppColors.darkSurfaceHigh,
-    surfaceContainerHigh: AppColors.darkSurfaceHigh,
-    surfaceContainerHighest: AppColors.darkSurfaceHighest,
-    onSurfaceVariant: AppColors.slate400,
-    outline: AppColors.slate600,
-    outlineVariant: Color(0xFF26324A),
-    shadow: Colors.black,
-    scrim: Colors.black,
-    inverseSurface: AppColors.slate100,
-    onInverseSurface: AppColors.slate900,
+    surfaceContainer: AppColors.darkMuted,
+    surfaceContainerHigh: AppColors.darkMuted,
+    surfaceContainerHighest: AppColors.darkBorder,
+    onSurfaceVariant: AppColors.darkTextSecondary,
+    outline: AppColors.darkOutline,
+    outlineVariant: AppColors.darkBorder,
+    shadow: AppColors.black,
+    scrim: AppColors.black,
+    inverseSurface: AppColors.darkText,
+    onInverseSurface: AppColors.lightText,
     inversePrimary: AppColors.primary,
-    surfaceTint: Colors.transparent,
+    surfaceTint: Color(0x00000000),
   );
 
   /// Tests set this to false (no network font download inside flutter_test).
   static bool useGoogleFonts = true;
 
-  static ThemeData get light => _build(lightScheme, AppColors.slate50);
-  static ThemeData get dark => _build(darkScheme, AppColors.darkBackground);
+  static ThemeData get light => _build(lightScheme, AppColors.lightBackground, AppTokens.light);
+  static ThemeData get dark => _build(darkScheme, AppColors.darkBackground, AppTokens.dark);
 
-  static ThemeData _build(ColorScheme cs, Color background) {
+  static ThemeData _build(ColorScheme cs, Color background, AppTokens tokens) {
+    final isLight = cs.brightness == Brightness.light;
     final base = ThemeData(useMaterial3: true, colorScheme: cs, brightness: cs.brightness);
     final text = (useGoogleFonts ? GoogleFonts.poppinsTextTheme(base.textTheme) : base.textTheme)
         .apply(bodyColor: cs.onSurface, displayColor: cs.onSurface);
@@ -229,12 +302,15 @@ class AppTheme {
     final buttonText = text.labelLarge?.copyWith(fontWeight: FontWeight.w600, fontSize: 14.5);
 
     return base.copyWith(
+      extensions: [tokens],
       scaffoldBackgroundColor: background,
       canvasColor: background,
       textTheme: text.copyWith(
-        headlineSmall: text.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-        titleLarge: text.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-        titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+        headlineSmall: text.headlineSmall?.copyWith(fontWeight: FontWeight.w700, fontSize: 22),
+        titleLarge: text.titleLarge?.copyWith(fontWeight: FontWeight.w700, fontSize: 18),
+        titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w600, fontSize: 15),
+        bodyMedium: text.bodyMedium?.copyWith(fontSize: 14),
+        bodySmall: text.bodySmall?.copyWith(fontSize: 12, color: cs.onSurfaceVariant),
       ),
       pageTransitionsTheme: const PageTransitionsTheme(builders: {
         TargetPlatform.android: FadeSlidePageTransitionsBuilder(),
@@ -247,7 +323,7 @@ class AppTheme {
       appBarTheme: AppBarTheme(
         backgroundColor: background,
         foregroundColor: cs.onSurface,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: const Color(0x00000000),
         elevation: 0,
         scrolledUnderElevation: 0.5,
         shadowColor: cs.shadow.withValues(alpha: 0.2),
@@ -255,10 +331,12 @@ class AppTheme {
         titleTextStyle: text.titleLarge?.copyWith(fontWeight: FontWeight.w700, fontSize: 19, color: cs.onSurface),
         iconTheme: IconThemeData(color: cs.onSurface),
       ),
+      // plain cards: card colour + 1px border + radius 16, very soft shadow in light mode, none in dark
       cardTheme: CardThemeData(
         color: cs.surface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
+        surfaceTintColor: const Color(0x00000000),
+        elevation: isLight ? 1 : 0,
+        shadowColor: AppColors.lightText.withValues(alpha: 0.05),
         margin: const EdgeInsets.only(bottom: 12),
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
@@ -323,7 +401,7 @@ class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: cs.surface,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: const Color(0x00000000),
         indicatorColor: cs.primary.withValues(alpha: cs.brightness == Brightness.light ? 0.12 : 0.22),
         indicatorShape: const StadiumBorder(),
         elevation: 0,
@@ -352,7 +430,7 @@ class AppTheme {
       ),
       drawerTheme: DrawerThemeData(
         backgroundColor: cs.surface,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: const Color(0x00000000),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.only(topRight: Radius.circular(28), bottomRight: Radius.circular(28)),
         ),
@@ -388,20 +466,20 @@ class AppTheme {
       badgeTheme: BadgeThemeData(backgroundColor: cs.secondary, textColor: cs.onSecondary),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: cs.surface,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: const Color(0x00000000),
         showDragHandle: true,
         dragHandleColor: cs.outline,
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: cs.surface,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: const Color(0x00000000),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         titleTextStyle: text.titleLarge?.copyWith(fontWeight: FontWeight.w700, fontSize: 18, color: cs.onSurface),
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: cs.surface,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: const Color(0x00000000),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.button)),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
@@ -414,11 +492,11 @@ class AppTheme {
         trackColor: WidgetStateProperty.resolveWith(
             (s) => s.contains(WidgetState.selected) ? cs.primary : cs.surfaceContainerHighest),
         trackOutlineColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? Colors.transparent : cs.outline),
+            (s) => s.contains(WidgetState.selected) ? const Color(0x00000000) : cs.outline),
       ),
       checkboxTheme: CheckboxThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
-        fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? cs.primary : Colors.transparent),
+        fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? cs.primary : const Color(0x00000000)),
         checkColor: WidgetStatePropertyAll(cs.onPrimary),
       ),
       sliderTheme: SliderThemeData(
@@ -436,7 +514,7 @@ class AppTheme {
       ),
       datePickerTheme: DatePickerThemeData(
         backgroundColor: cs.surface,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: const Color(0x00000000),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
       timePickerTheme: TimePickerThemeData(

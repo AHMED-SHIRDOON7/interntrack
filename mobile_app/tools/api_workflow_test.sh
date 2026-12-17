@@ -6,7 +6,7 @@
 set -u
 B=${API:-http://localhost/internship_api/index.php}
 PHP=/c/xampp/php/php.exe
-MYSQL="/c/xampp/mysql/bin/mysql.exe -uroot internship_db -N -B"
+MYSQL="/c/xampp/mysql/bin/mysql.exe -uroot internship_db -N -B --init-command=SET@@session.time_zone='+03:00'"
 UPLOADS=/c/xampp/htdocs/internship_api/uploads
 SECRET_FILE=$(cygpath -w /c/xampp/htdocs/internship_api/config.local.php)
 WORK=$(mktemp -d); WIN=$(cygpath -w "$WORK")
@@ -41,6 +41,7 @@ SEED_STU=$($MYSQL -e "SELECT CONCAT_WS('|',IFNULL(photo,''),IFNULL(cover_photo,'
 SEED_CO=$($MYSQL -e "SELECT CONCAT_WS('|',IFNULL(logo,''),IFNULL(cover_photo,'')) FROM companies WHERE id=1")
 SEED_K=$($MYSQL -e "SELECT CONCAT_WS('|',IFNULL(photo,''),IFNULL(cover_photo,'')) FROM coordinators WHERE id=1")
 SEED_BIO=$($MYSQL -e "SELECT IFNULL(HEX(bio),'') FROM coordinators WHERE id=1")
+CERTS_BEFORE=$($MYSQL -e "SELECT COUNT(*) FROM placements WHERE certificate_no IS NOT NULL")
 find "$UPLOADS" -type f ! -name .htaccess | sort > "$WORK/files_before.txt"
 
 echo "== 0. Server";            call GET /health ""; expect 200 "health"; check "database" "$(j data.database)" OK
@@ -219,7 +220,30 @@ check "interactions cascaded" "$($MYSQL -e "SELECT COUNT(*) FROM interactions WH
 echo "== 14. Dashboards + reports"
 call GET /dashboard "$C"; expect 200 "company dashboard"
 call GET /dashboard "$K"; expect 200 "coordinator dashboard"
-call GET /reports/summary "$K"; expect 200 "reports summary"; check "certificates" "$(j data.totals.certificates)" 1
+call GET /reports/summary "$K"; expect 200 "reports summary"; check "certificates" "$(j data.totals.certificates)" $((CERTS_BEFORE+1))
+call GET /dashboard "$K"; check "coordinator dashboard has posts" "$( [ -n "$(j data.posts)" ] && echo yes)" yes
+check "coordinator dashboard has pending_reports" "$( [ -n "$(j data.pending_reports)" ] && echo yes)" yes
+
+echo "== 15. Time zone: every timestamp is Mogadishu time (UTC+3)"
+# MySQL server default (my.ini default-time-zone) → phpMyAdmin / CLI show the same time as the API
+check "MySQL global time_zone" "$(/c/xampp/mysql/bin/mysql.exe -uroot -N -B -e 'SELECT @@global.time_zone')" "+03:00"
+call POST /internships/$I/save "$S"; expect 201 "save internship (DEFAULT CURRENT_TIMESTAMP)"
+# |stored time - Mogadishu now| < 2 min, read as a plain string the way phpMyAdmin shows it
+near() { $PHP -r 'date_default_timezone_set("Africa/Mogadishu"); $t=strtotime($argv[1]); echo ($t!==false && abs($t-time())<120)?"yes":"no ($argv[1] vs ".date("Y-m-d H:i:s").")";' "$1"; }
+check "saved_internships.created_at" "$(near "$(/c/xampp/mysql/bin/mysql.exe -uroot internship_db -N -B -e "SELECT created_at FROM saved_internships WHERE student_id=1 AND internship_id=$I")")" yes
+check "applications.updated_at (PHP NOW())" "$(near "$($MYSQL -e "SELECT updated_at FROM applications WHERE id=$A")")" yes
+check "notifications.created_at" "$(near "$($MYSQL -e "SELECT MAX(created_at) FROM notifications WHERE user_type='student' AND user_id=1")")" yes
+check "placements.updated_at" "$(near "$($MYSQL -e "SELECT updated_at FROM placements WHERE id=$P")")" yes
+call GET /student/saved "$S"; check "API saved time = DB time" "$(near "$(printf '%s' "$BODY" | $PHP -r '$d=json_decode(stream_get_contents(STDIN),true); foreach($d["data"] as $x){ if((int)$x["id"]===(int)$argv[1]){ echo $x["saved_at"] ?? $x["created_at"] ?? ""; } }' $I)")" yes
+
+echo "== 16. Notifications point at what they are about (type + ref_id)"
+nref() { $MYSQL -e "SELECT COALESCE(GROUP_CONCAT(DISTINCT ref_id),'') FROM notifications WHERE user_type='$1' AND user_id=$2 AND type='$3' AND id >= ${START[notifications]}"; }
+check "student application → application id" "$(nref student 1 application)" "$A"
+check "company application → application id" "$(nref company 1 application)" "$A"
+check "student placement/evaluation → placement id" "$(nref student 1 placement),$(nref student 1 evaluation)" "$P,$P"
+check "student progress → placement id" "$(nref student 1 progress)" "$P"
+check "company progress → placement id" "$(nref company 1 progress)" "$P"
+check "no notification without ref_id" "$($MYSQL -e "SELECT COUNT(*) FROM notifications WHERE ref_id IS NULL AND id >= ${START[notifications]}")" 0
 
 # ---------- cleanup ----------
 echo "== Cleanup"

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
+import '../theme/app_theme.dart';
 
 export 'category_style.dart';
 export 'validators.dart';
@@ -16,14 +17,15 @@ final rootMessengerKey = GlobalKey<ScaffoldMessengerState>();
 final rootNavigatorKey = GlobalKey<NavigatorState>();
 
 // =============================================================
-//  STATUS  →  tone (brand colours) + icon + Somali label
+//  STATUS  →  tone (status colours) + icon + English label
+//  success = green, pending = amber, error = red, neutral = grey outline
 // =============================================================
-enum StatusTone { primary, secondary, neutral, error }
+enum StatusTone { success, pending, neutral, error }
 
 StatusTone statusTone(String status) => switch (status) {
-      'selected' || 'approved' || 'completed' || 'ongoing' || 'open' || 'active' || 'verified' => StatusTone.primary,
+      'selected' || 'approved' || 'completed' || 'ongoing' || 'open' || 'active' || 'verified' => StatusTone.success,
       'pending' || 'submitted' || 'shortlisted' || 'needs_revision' || 'pending_approval' || 'interview' =>
-        StatusTone.secondary,
+        StatusTone.pending,
       'rejected' || 'blocked' || 'terminated' => StatusTone.error,
       _ => StatusTone.neutral, // withdrawn, closed, expired
     };
@@ -52,12 +54,12 @@ IconData statusIcon(String status) => switch (status) {
     };
 
 Color statusColor(BuildContext context, String status) {
-  final cs = Theme.of(context).colorScheme;
+  final t = context.tokens;
   return switch (statusTone(status)) {
-    StatusTone.primary => cs.primary,
-    StatusTone.secondary => cs.secondary,
-    StatusTone.neutral => cs.onSurfaceVariant,
-    StatusTone.error => cs.error,
+    StatusTone.success => t.success,
+    StatusTone.pending => t.pending,
+    StatusTone.neutral => Theme.of(context).colorScheme.onSurfaceVariant,
+    StatusTone.error => t.error,
   };
 }
 

@@ -5,6 +5,8 @@
 -- once those tables exist.
 CREATE DATABASE IF NOT EXISTS internship_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE internship_db;
+-- every NOW() / CURRENT_TIMESTAMP and every literal timestamp below = Mogadishu time (UTC+3)
+SET time_zone = '+03:00';
 
 CREATE TABLE IF NOT EXISTS approvals (
   id INT AUTO_INCREMENT PRIMARY KEY,

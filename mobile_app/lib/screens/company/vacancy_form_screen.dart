@@ -8,6 +8,7 @@ import '../../services/repository.dart';
 import '../../utils/photo_pick.dart';
 import '../../utils/ui.dart';
 import '../../widgets/cards.dart';
+import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/media.dart';
 
@@ -97,7 +98,7 @@ class _VacancyFormScreenState extends State<VacancyFormScreen> {
               itemBuilder: (_, i) {
                 final cat = _categories[i];
                 final selected = cat.id == _category?.id;
-                final color = categoryColor(cat.color);
+                final cs = Theme.of(ctx).colorScheme;
                 return InkWell(
                   borderRadius: BorderRadius.circular(16),
                   onTap: () => Navigator.pop(ctx, cat),
@@ -105,10 +106,9 @@ class _VacancyFormScreenState extends State<VacancyFormScreen> {
                     duration: const Duration(milliseconds: 200),
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: selected ? categoryTint(ctx, color) : null,
+                      color: selected ? cs.primary.withValues(alpha: 0.08) : null,
                       borderRadius: BorderRadius.circular(16),
-                      border:
-                          Border.all(color: selected ? color : Theme.of(ctx).colorScheme.outlineVariant, width: selected ? 2 : 1),
+                      border: Border.all(color: selected ? cs.primary : cs.outlineVariant, width: selected ? 2 : 1),
                     ),
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                       CategoryIconBox(icon: cat.icon, color: cat.color, size: 44),
@@ -232,7 +232,6 @@ class _VacancyFormScreenState extends State<VacancyFormScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final cat = _category;
-    final catColor = cat == null ? cs.primary : categoryColor(cat.color);
     final existingCover = _removeCover ? null : _i?.coverImage;
     return Scaffold(
       appBar: AppBar(title: Text(_editing ? 'Edit vacancy' : 'Post a vacancy')),
@@ -245,10 +244,10 @@ class _VacancyFormScreenState extends State<VacancyFormScreen> {
             // ---------- cover ----------
             Bouncy(
               child: InkWell(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(AppRadius.card),
                 onTap: _pickCover,
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                   child: SizedBox(
                     height: 150,
                     child: Stack(fit: StackFit.expand, children: [
@@ -259,11 +258,11 @@ class _VacancyFormScreenState extends State<VacancyFormScreen> {
                       else
                         DecoratedBox(
                           decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                                colors: [catColor, Color.alphaBlend(Colors.black.withValues(alpha: 0.35), catColor)]),
+                            color: cs.surfaceContainer,
+                            border: Border.all(color: cs.outlineVariant),
+                            borderRadius: BorderRadius.circular(AppRadius.card),
                           ),
-                          child: Icon(cat == null ? Icons.image_outlined : categoryIcon(cat.icon),
-                              size: 64, color: Colors.white.withValues(alpha: 0.35)),
+                          child: Icon(Icons.image_outlined, size: 56, color: cs.onSurfaceVariant),
                         ),
                       Positioned(
                         right: 10,
@@ -271,7 +270,7 @@ class _VacancyFormScreenState extends State<VacancyFormScreen> {
                         child: Pill(
                           _coverPath != null || existingCover != null ? 'Change cover image' : 'Add cover image (optional)',
                           icon: Icons.photo_camera_outlined,
-                          onGradient: true,
+                          onGradient: _coverPath != null || existingCover != null,
                         ),
                       ),
                     ]),

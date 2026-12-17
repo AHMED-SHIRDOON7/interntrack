@@ -77,7 +77,7 @@ function internship_json(array $i, ?array $caller = null, bool $withCompany = fa
     $m['company_industry'] = $j['company_industry'] ?? null;
     $m['category_name'] = $j['category_name'] ?? '';
     $m['category_icon'] = $j['category_icon'] ?? 'work';
-    $m['category_color'] = $j['category_color'] ?? '#1565C0';
+    $m['category_color'] = $j['category_color'] ?? '#2563EB';
     $m['applicants'] = (int) db_value("SELECT COUNT(*) FROM applications WHERE internship_id = ? AND status <> 'withdrawn'", [(int) $i['id']]);
     $m['remaining_slots'] = max(0, (int) $i['slots'] - taken_slots((int) $i['id']));
     $m['is_saved'] = false;
@@ -142,7 +142,7 @@ function application_json(array $a, bool $nested = false): array
     $m['work_type'] = $j['work_type'] ?? null;
     $m['category_name'] = $j['category_name'] ?? '';
     $m['category_icon'] = $j['category_icon'] ?? 'work';
-    $m['category_color'] = $j['category_color'] ?? '#1565C0';
+    $m['category_color'] = $j['category_color'] ?? '#2563EB';
     $m['student_name'] = $j['full_name'] ?? null;
     $m['student_photo'] = $j['photo'] ?? null;
     $m['student_institution'] = $j['institution'] ?? null;
@@ -230,7 +230,7 @@ function placement_finish(array $row, bool $detail = false): array
     $m['company_name'] = $row['company_name'] ?? '';
     $m['category_name'] = $row['category_name'] ?? '';
     $m['category_icon'] = $row['category_icon'] ?? 'work';
-    $m['category_color'] = $row['category_color'] ?? '#1565C0';
+    $m['category_color'] = $row['category_color'] ?? '#2563EB';
     $m['duration_weeks'] = $weeks;
     $m['progress_percent'] = max(0, min(100, (int) round($approved / $weeks * 100)));
     $m['last_report_date'] = $row['last_report_date'] ?: null;

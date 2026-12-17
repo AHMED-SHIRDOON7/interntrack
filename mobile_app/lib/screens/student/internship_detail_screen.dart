@@ -102,17 +102,27 @@ class _InternshipDetailScreenState extends State<InternshipDetailScreen> with Au
   Widget build(BuildContext context) {
     final user = context.watch<AuthProvider>().user!;
     final cs = Theme.of(context).colorScheme;
-    final c = categoryColor(_i.categoryColor);
-    final dark = Color.alphaBlend(Colors.black.withValues(alpha: 0.4), c);
     final reason = _blockReason(user);
     final company = _i.company;
 
     final body = <Widget>[
-      // title block
-      Text(_i.title, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, height: 1.25)),
-      const SizedBox(height: 8),
+      // title block (category colour only on the icon)
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        CategoryIconBox(icon: _i.categoryIcon, color: _i.categoryColor, size: 56, heroTag: widget.heroTag),
+        const SizedBox(width: 12),
+        Expanded(child: Text(_i.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, height: 1.25))),
+      ]),
+      const SizedBox(height: 12),
+      if (_i.coverImage != null) ...[
+        ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          child: AppImage(_i.coverImage, height: 170, width: double.infinity, fallback: const SizedBox.shrink()),
+        ),
+        const SizedBox(height: 12),
+      ],
       Wrap(spacing: 6, runSpacing: 6, children: [
-        Pill(_i.categoryName, color: c, icon: categoryIcon(_i.categoryIcon)),
+        Pill(_i.categoryName),
+        if (_i.isFeatured) const Pill('Featured', icon: Icons.star_rounded),
         StatusChip(_i.isExpired && _i.isOpen ? 'expired' : _i.status, small: true),
         if (_i.myApplicationStatus != null) StatusChip(_i.myApplicationStatus!, small: true),
       ]),
@@ -155,7 +165,7 @@ class _InternshipDetailScreenState extends State<InternshipDetailScreen> with Au
         (Icons.timelapse_rounded, 'Duration', '${_i.durationWeeks} weeks'),
         (Icons.play_arrow_rounded, 'Start date', fmtDate(_i.startDate)),
         (Icons.event_busy_rounded, 'Deadline', fmtDate(_i.deadline)),
-      ], accent: c),
+      ], accent: cs.onSurfaceVariant),
       Padding(
         padding: const EdgeInsets.only(top: 4),
         child: Row(children: [
@@ -178,7 +188,7 @@ class _InternshipDetailScreenState extends State<InternshipDetailScreen> with Au
               children: [
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
-                  child: Icon(Icons.check_circle_rounded, size: 18, color: c),
+                  child: Icon(Icons.check_circle_outline_rounded, size: 18, color: cs.onSurfaceVariant),
                 ),
                 const SizedBox(width: 10),
                 Expanded(child: Text(r, style: const TextStyle(height: 1.4))),
@@ -209,71 +219,16 @@ class _InternshipDetailScreenState extends State<InternshipDetailScreen> with Au
             slivers: [
               SliverAppBar(
                 pinned: true,
-                expandedHeight: 210,
-                backgroundColor: dark,
-                foregroundColor: Colors.white,
                 leading: BackButton(onPressed: () => Navigator.pop(context, _changed)),
                 actions: [
                   if (user.isStudent)
                     IconButton(
                       tooltip: _i.isSaved ? 'Remove from saved' : 'Save',
                       onPressed: _saving ? null : _toggleSave,
-                      icon: Icon(_i.isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded),
+                      icon: Icon(_i.isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                          color: _i.isSaved ? cs.primary : null),
                     ),
                 ],
-                flexibleSpace: FlexibleSpaceBar(
-                  background: Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [c, dark]),
-                    ),
-                    child: Stack(
-                      children: [
-                        if (_i.coverImage != null) ...[
-                          Positioned.fill(child: AppImage(_i.coverImage, fallback: const SizedBox.shrink())),
-                          Positioned.fill(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [dark.withValues(alpha: 0.35), dark.withValues(alpha: 0.85)],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                        Positioned(
-                          right: -30,
-                          top: 20,
-                          child: Icon(categoryIcon(_i.categoryIcon), size: 180, color: Colors.white.withValues(alpha: 0.10)),
-                        ),
-                        Positioned(
-                          left: 20,
-                          bottom: 22,
-                          child: Hero(
-                            tag: widget.heroTag,
-                            child: Container(
-                              width: 72,
-                              height: 72,
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(22),
-                                boxShadow: [
-                                  BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.2), blurRadius: 16, offset: const Offset(0, 6))
-                                ],
-                              ),
-                              child: Icon(categoryIcon(_i.categoryIcon), color: c, size: 38),
-                            ),
-                          ),
-                        ),
-                        if (_i.isFeatured)
-                          const Positioned(
-                              right: 20, bottom: 26, child: Pill('Featured', icon: Icons.star_rounded, onGradient: true)),
-                      ],
-                    ),
-                  ),
-                ),
               ),
               if (_loading) const SliverToBoxAdapter(child: LinearProgressIndicator(minHeight: 2)),
               SliverPadding(

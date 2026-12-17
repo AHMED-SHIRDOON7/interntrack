@@ -38,7 +38,7 @@ class PlacementView extends StatelessWidget {
 
     final children = <Widget>[
       // ---------- progress hero ----------
-      GradientHeroCard(
+      HeaderCard(
         subtitle: p.companyName,
         title: p.internshipTitle,
         lines: [
@@ -100,7 +100,7 @@ class PlacementView extends StatelessWidget {
         for (var i = 0; i < p.reports.length; i++)
           ReportTile(
             r: p.reports[i],
-            onTap: () => _showReport(context, p.reports[i]),
+            onTap: () => showReport(context, p.reports[i]),
           ).staggered(i),
       if (canReport && p.reports.isNotEmpty)
         Padding(
@@ -130,7 +130,7 @@ class PlacementView extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
   }
 
-  void _showReport(BuildContext context, ProgressReport r) {
+  void showReport(BuildContext context, ProgressReport r) {
     final cs = Theme.of(context).colorScheme;
     showAppSheet(
       context,
@@ -147,7 +147,7 @@ class PlacementView extends StatelessWidget {
           _block(context, 'Tasks completed', r.tasks),
           if (r.skillsLearned != null) _block(context, 'Skills learned', r.skillsLearned!),
           if (r.challenges != null) _block(context, 'Challenges', r.challenges!),
-          if (r.companyComment != null) _comment(context, 'Company comment', r.companyComment!, cs.secondary),
+          if (r.companyComment != null) _comment(context, 'Company comment', r.companyComment!, cs.onSurfaceVariant),
           if (r.coordinatorComment != null) _comment(context, 'Coordinator comment', r.coordinatorComment!, cs.primary),
           const SizedBox(height: 8),
           if (r.canEdit && placement.isOngoing)
@@ -212,12 +212,11 @@ class _PendingCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        GradientHeroCard(
-          accent: true,
+        HeaderCard(
           subtitle: 'Congratulations! You were selected',
           title: p.internshipTitle,
           lines: [p.companyName, 'Starts: ${fmtDate(p.startDate)}'],
-          trailing: const Icon(Icons.celebration_rounded, color: Colors.white, size: 44)
+          trailing: const Icon(Icons.celebration_rounded, color: AppColors.white, size: 44)
               .animate(onPlay: (c) => c.repeat(reverse: true))
               .rotate(begin: -0.04, end: 0.04, duration: 700.ms),
         ),
@@ -317,7 +316,7 @@ class ReportTile extends StatelessWidget {
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(Icons.chat_bubble_outline_rounded, size: 14, color: cs.secondary),
+                            Icon(Icons.chat_bubble_outline_rounded, size: 14, color: cs.onSurfaceVariant),
                             const SizedBox(width: 4),
                             Expanded(
                               child: Text(r.companyComment!,
@@ -355,7 +354,7 @@ class EvaluationCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                ProgressRing(percent: e.overallScore.round(), size: 78, stroke: 8, color: cs.secondary, caption: 'overall'),
+                ProgressRing(percent: e.overallScore.round(), size: 78, stroke: 8, caption: 'overall'),
                 const SizedBox(width: 16),
                 Expanded(
                   child: Column(
@@ -382,7 +381,7 @@ class EvaluationCard extends StatelessWidget {
                       children: [
                         Expanded(child: Text(criterionLabel(c.key), style: const TextStyle(fontSize: 13))),
                         for (var s = 1; s <= 5; s++)
-                          Icon(s <= c.value ? Icons.star_rounded : Icons.star_outline_rounded, size: 16, color: cs.secondary),
+                          Icon(s <= c.value ? Icons.star_rounded : Icons.star_outline_rounded, size: 16, color: cs.primary),
                       ],
                     ),
                     const SizedBox(height: 4),
@@ -449,39 +448,50 @@ class _CertificateCardState extends State<_CertificateCard> {
         ),
       );
     }
-    return GradientHeroCard(
-      accent: true,
-      leading: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.22), borderRadius: BorderRadius.circular(16)),
-        child: const Icon(Icons.workspace_premium_rounded, color: Colors.white, size: 32),
-      ).animate(onPlay: (c) => c.repeat()).shimmer(duration: 1800.ms, delay: 1200.ms, color: Colors.white.withValues(alpha: 0.6)),
-      subtitle: 'Completion certificate',
-      title: p.certificateNo!,
-      lines: ['Issued ${fmtDate(p.certificateDate)}'],
-      bottom: _busy
-          ? const Center(child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white)))
-          : Row(
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: AppColors.primary),
-                    onPressed: () => _run(CertificatePdf.download),
-                    icon: const Icon(Icons.download_rounded, size: 18),
-                    label: const Text('Download'),
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.m),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              IconBadge(Icons.workspace_premium_rounded, color: cs.primary, size: 48),
+              const SizedBox(width: AppSpace.s),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Completion certificate', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5)),
+                  Text(p.certificateNo!, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  Text('Issued ${fmtDate(p.certificateDate)}', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5)),
+                ]),
+              ),
+              const StatusChip('completed', small: true),
+            ]),
+            const SizedBox(height: AppSpace.s),
+            if (_busy)
+              const Center(child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5)))
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () => _run(CertificatePdf.download),
+                      icon: const Icon(Icons.download_rounded, size: 18),
+                      label: const Text('Download'),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white)),
-                    onPressed: () => _run(CertificatePdf.share),
-                    icon: const Icon(Icons.share_rounded, size: 18),
-                    label: const Text('Share'),
+                  const SizedBox(width: AppSpace.s),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _run(CertificatePdf.share),
+                      icon: const Icon(Icons.share_rounded, size: 18),
+                      label: const Text('Share'),
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -7,6 +7,8 @@
 --  e.g. 'uploads/avatars/student_1.jpg'.
 -- =====================================================================
 USE internship_db;
+-- every NOW() / CURRENT_TIMESTAMP and every literal timestamp below = Mogadishu time (UTC+3)
+SET time_zone = '+03:00';
 
 -- ---------------------------------------------------------------
 -- 1. COORDINATORS (Placement Agency – admin)

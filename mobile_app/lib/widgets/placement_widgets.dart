@@ -5,6 +5,7 @@ import '../services/repository.dart';
 import '../utils/ui.dart';
 import 'cards.dart';
 import 'common.dart';
+import '../theme/app_theme.dart';
 
 /// Placement in a list (coordinator monitor, company interns): student, internship,
 /// status, progress bar and the "no report 7+ days" flag.
@@ -19,7 +20,6 @@ class PlacementCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final accent = categoryColor(p.categoryColor);
     return Bouncy(
       child: Card(
         child: InkWell(
@@ -52,13 +52,13 @@ class PlacementCard extends StatelessWidget {
                 Wrap(spacing: 6, runSpacing: 6, children: [
                   StatusChip(p.status, small: true),
                   if (p.inactive) Pill('No report for ${p.daysSinceLastReport} days', icon: Icons.notification_important_rounded, color: cs.secondary),
-                  if (p.hasCertificate) Pill('Certificate', icon: Icons.workspace_premium_rounded, color: cs.secondary),
-                  if (p.canIssueCertificate) Pill('Certificate ready', icon: Icons.pending_actions_rounded, color: cs.primary),
+                  if (p.hasCertificate) Pill('Certificate', icon: Icons.workspace_premium_rounded, color: context.tokens.success),
+                  if (p.canIssueCertificate) Pill('Certificate ready', icon: Icons.pending_actions_rounded, color: cs.secondary),
                 ]),
                 if (p.status == 'ongoing' || p.status == 'completed') ...[
                   const SizedBox(height: 10),
                   Row(children: [
-                    Expanded(child: ProgressBar(p.progressPercent, color: accent)),
+                    Expanded(child: ProgressBar(p.progressPercent)),
                     const SizedBox(width: 10),
                     Text('${p.progressPercent}%', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
                   ]),

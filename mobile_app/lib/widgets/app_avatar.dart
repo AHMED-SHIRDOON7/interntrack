@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../utils/ui.dart';
 import 'media.dart';
+import '../theme/app_theme.dart';
 
 enum AvatarSize { s, m, l, xl, xxl }
 
@@ -41,8 +42,8 @@ class AppAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final accent = color ?? cs.primary;
-    final bg = inverted ? Colors.white : accent;
-    final fg = inverted ? accent : Colors.white;
+    final bg = inverted ? AppColors.white : accent;
+    final fg = inverted ? accent : AppColors.white;
     final d = diameter;
     final img = _image;
     final child = Container(
@@ -53,7 +54,7 @@ class AppAvatar extends StatelessWidget {
         color: bg,
         shape: BoxShape.circle,
 
-        border: inverted ? Border.all(color: Colors.white.withValues(alpha: 0.6), width: 3) : null,
+        border: inverted ? Border.all(color: AppColors.white.withValues(alpha: 0.6), width: 3) : null,
       ),
       child: icon != null
               ? Icon(icon, color: fg, size: d * 0.5)

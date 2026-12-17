@@ -4,12 +4,16 @@ import '../../models/models.dart';
 import '../../services/repository.dart';
 import '../../utils/ui.dart';
 import '../../widgets/common.dart';
-import 'posts_screen.dart';
+import 'notification_target.dart';
 import '../../services/data_sync.dart';
+import '../../theme/app_theme.dart';
 
-/// Notifications grouped Today / Earlier. Swipe (or tap) to mark as read.
+/// Notifications grouped Today / Earlier. Tap = mark as read AND open what it is about
+/// ([openNotificationTarget]); swipe = mark as read.
 class NotificationsScreen extends StatefulWidget {
-  const NotificationsScreen({super.key});
+  /// Switches the shell's bottom-navigation tab (account → Home, placement → My Internship …).
+  final ValueChanged<int>? onGoTab;
+  const NotificationsScreen({super.key, this.onGoTab});
 
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
@@ -108,7 +112,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> with AutoRefr
               children: [
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
-                  child: Text('Tap or swipe sideways to mark as read',
+                  child: Text('Tap to open · swipe sideways to mark as read',
                       style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                 ),
                 if (today.isNotEmpty) const SectionHeader('Today', icon: Icons.today_rounded),
@@ -126,16 +130,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> with AutoRefr
   Widget _tile(AppNotification n) {
     final cs = Theme.of(context).colorScheme;
     final card = Card(
-      color: n.isRead ? null : Color.alphaBlend(cs.primary.withValues(alpha: 0.06), cs.surface),
       child: InkWell(
+        key: ValueKey('notification-${n.id}'),
         onTap: () {
           _markRead(n);
-          if (n.type == 'post') {
-            Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => n.refId != null ? PostDetailScreen(postId: n.refId!) : const PostsScreen()));
-          }
+          openNotificationTarget(context, n, goTab: widget.onGoTab);
         },
         child: Padding(
           padding: const EdgeInsets.all(14),
@@ -195,7 +194,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> with AutoRefr
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.symmetric(horizontal: 20),
       alignment: a,
-      decoration: BoxDecoration(color: cs.primary, borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(color: cs.primary, borderRadius: BorderRadius.circular(AppRadius.card)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

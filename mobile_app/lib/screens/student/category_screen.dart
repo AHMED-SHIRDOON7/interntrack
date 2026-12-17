@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../models/models.dart';
 import '../../services/repository.dart';
@@ -45,8 +44,8 @@ class _CategoryScreenState extends State<CategoryScreen> with AutoRefresh {
 
   @override
   Widget build(BuildContext context) {
-    final c = categoryColor(widget.category.color);
-    final dark = Color.alphaBlend(Colors.black.withValues(alpha: 0.35), c);
+    final cs = Theme.of(context).colorScheme;
+    final count = widget.category.openInternships;
     return Scaffold(
       body: RefreshIndicator(
         onRefresh: refresh,
@@ -54,31 +53,7 @@ class _CategoryScreenState extends State<CategoryScreen> with AutoRefresh {
           slivers: [
             SliverAppBar(
               pinned: true,
-              expandedHeight: 180,
-              backgroundColor: dark,
-              foregroundColor: Colors.white,
               title: Text(widget.category.name),
-              flexibleSpace: FlexibleSpaceBar(
-                background: Container(
-                  decoration: BoxDecoration(gradient: LinearGradient(colors: [c, dark], begin: Alignment.topLeft, end: Alignment.bottomRight)),
-                  child: Stack(
-                    children: [
-                      Positioned(
-                        right: -20,
-                        bottom: -30,
-                        child: Icon(categoryIcon(widget.category.icon), size: 170, color: Colors.white.withValues(alpha: 0.13))
-                            .animate()
-                            .rotate(begin: -0.08, end: 0, duration: 700.ms, curve: Curves.easeOutBack),
-                      ),
-                      Positioned(
-                        left: 20,
-                        bottom: 18,
-                        child: Pill('${widget.category.openInternships} open ${widget.category.openInternships == 1 ? 'internship' : 'internships'}', icon: Icons.work_outline_rounded, onGradient: true),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
               actions: [
                 PopupMenuButton<String>(
                   tooltip: 'Sort',
@@ -94,6 +69,23 @@ class _CategoryScreenState extends State<CategoryScreen> with AutoRefresh {
                   ],
                 ),
               ],
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Row(children: [
+                  CategoryIconBox(icon: widget.category.icon, color: widget.category.color, size: 52),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(widget.category.name,
+                          maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                      Text('$count open ${count == 1 ? 'internship' : 'internships'}',
+                          style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
+                    ]),
+                  ),
+                ]),
+              ),
             ),
             SliverToBoxAdapter(
               child: FutureBuilder<List<Internship>>(

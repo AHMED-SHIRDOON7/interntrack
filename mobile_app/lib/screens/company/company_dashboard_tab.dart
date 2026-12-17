@@ -7,6 +7,7 @@ import '../../services/repository.dart';
 import '../../utils/ui.dart';
 import '../../widgets/app_shell.dart';
 import '../../widgets/charts.dart';
+import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import 'vacancy_form_screen.dart';
 import '../common/posts_screen.dart';
@@ -15,12 +16,12 @@ import '../../services/data_sync.dart';
 
 class _DashData {
   final Map<String, dynamic> d;
-  final List<Internship> vacancies;
   final Post? latestPost;
-  _DashData(this.d, this.vacancies, this.latestPost);
+  _DashData(this.d, this.latestPost);
 }
 
-/// Company dashboard: hero, animated stat cards, applicants-per-vacancy chart, quick actions.
+/// Company dashboard: solid blue header, "Needs attention" (amber counts > 0), small stat grid,
+/// latest post, "Manage" list, applicants-per-vacancy chart.
 /// Tabs of the company shell: 0 Dashboard · 1 Vacancies · 2 Applicants · 3 Interns.
 class CompanyDashboardTab extends StatefulWidget {
   const CompanyDashboardTab({super.key});
@@ -33,9 +34,9 @@ class _CompanyDashboardTabState extends State<CompanyDashboardTab> with AutoRefr
   late Future<_DashData> _future = _load();
 
   Future<_DashData> _load() async {
-    final r = await Future.wait([Repo.dashboard(), Repo.companyInternships(), Repo.posts(perPage: 1)]);
-    final posts = (r[2] as PostPage).items;
-    return _DashData(r[0] as Map<String, dynamic>, r[1] as List<Internship>, posts.isEmpty ? null : posts.first);
+    final r = await Future.wait([Repo.dashboard(), Repo.posts(perPage: 1)]);
+    final posts = (r[1] as PostPage).items;
+    return _DashData(r[0] as Map<String, dynamic>, posts.isEmpty ? null : posts.first);
   }
 
   @override
@@ -77,62 +78,44 @@ class _CompanyDashboardTabState extends State<CompanyDashboardTab> with AutoRefr
         builder: (data) {
           final d = data.d;
           int n(String k) => (d[k] as num?)?.toInt() ?? 0;
-          final colorById = {for (final v in data.vacancies) v.id: categoryColor(v.categoryColor)};
           final perVacancy = [
             for (final m in (d['applicants_per_vacancy'] as List? ?? const []).cast<Map>())
-              ChartItem('${m['title']}', (m['count'] as num?) ?? 0, colorById[m['internship_id']] ?? cs.primary),
+              ChartItem('${m['title']}', (m['count'] as num?) ?? 0, cs.primary),
           ];
           final children = <Widget>[
             if (user != null && user.isPending)
               PendingBanner(role: user.role, note: user.approvalStatus == 'rejected' ? user.approvalNote : null),
-            GradientHeroCard(
+            HeaderCard(
               subtitle: greeting(),
               title: user?.name ?? 'Company',
-              lines: [
-                '${n('open_vacancies')} open vacancies · ${n('applicants')} applicants',
-                if (n('new_applicants') > 0) '${n('new_applicants')} new applications to review',
-              ],
-              trailing: const Icon(Icons.business_center_rounded, color: Colors.white, size: 46),
+              lines: ['${n('open_vacancies')} open vacancies · ${n('interns')} active interns'],
             ),
+            NeedsAttention([
+              AttentionItem(n('new_applicants'), 'New applications to review', Icons.person_search_outlined, onTap: () => _go(2)),
+              AttentionItem(n('interviews'), 'Interviews scheduled', Icons.event_available_outlined, onTap: () => _go(2)),
+              AttentionItem(n('pending_reports'), 'Weekly reports to review', Icons.rate_review_outlined, onTap: () => _go(3)),
+            ]),
             StatGrid([
               StatCard(label: 'Vacancies', value: n('vacancies'), icon: Icons.work_rounded, onTap: () => _go(1)),
               StatCard(label: 'Open vacancies', value: n('open_vacancies'), icon: Icons.lock_open_rounded, onTap: () => _go(1)),
               StatCard(label: 'Applicants', value: n('applicants'), icon: Icons.people_rounded, onTap: () => _go(2)),
-              StatCard(
-                  label: 'New applicants',
-                  value: n('new_applicants'),
-                  icon: Icons.fiber_new_rounded,
-                  color: n('new_applicants') > 0 ? cs.secondary : null,
-                  onTap: () => _go(2)),
               StatCard(label: 'Interviews', value: n('interviews'), icon: Icons.event_available_rounded, onTap: () => _go(2)),
               StatCard(label: 'Active interns', value: n('interns'), icon: Icons.badge_rounded, onTap: () => _go(3)),
               StatCard(
-                  label: 'Awaiting coordinator approval',
-                  value: n('pending_placements'),
-                  icon: Icons.pending_actions_rounded,
-                  color: n('pending_placements') > 0 ? cs.secondary : null,
-                  onTap: () => _go(3)),
-              StatCard(
-                  label: 'Reports to review',
-                  value: n('pending_reports'),
-                  icon: Icons.rate_review_rounded,
-                  color: n('pending_reports') > 0 ? cs.secondary : null,
-                  onTap: () => _go(3)),
+                  label: 'Awaiting approval', value: n('pending_placements'), icon: Icons.pending_actions_rounded, onTap: () => _go(3)),
             ]),
             if (data.latestPost != null)
               LatestPostBanner(
                 data.latestPost!,
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PostsScreen())),
               ),
-            const SectionHeader('Quick actions', icon: Icons.bolt_rounded),
-            Row(children: [
-              Expanded(child: _QuickAction(icon: Icons.add_box_rounded, label: 'Post vacancy', onTap: _post)),
-              const SizedBox(width: 10),
-              Expanded(child: _QuickAction(icon: Icons.people_alt_rounded, label: 'Review applicants', onTap: () => _go(2))),
-              const SizedBox(width: 10),
-              Expanded(child: _QuickAction(icon: Icons.fact_check_rounded, label: 'Weekly reports', onTap: () => _go(3))),
+            const SectionHeader('Manage'),
+            LinkList([
+              (Icons.add_box_outlined, 'Post vacancy', _post),
+              (Icons.people_alt_outlined, 'Review applicants', () => _go(2)),
+              (Icons.fact_check_outlined, 'Weekly reports', () => _go(3)),
+              (Icons.dynamic_feed_outlined, 'Posts', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PostsScreen()))),
             ]),
-            const SizedBox(height: 16),
             ChartCard(
               title: 'Applicants per vacancy',
               subtitle: 'Withdrawn applications are not counted · tap a bar for details',
@@ -149,46 +132,10 @@ class _CompanyDashboardTabState extends State<CompanyDashboardTab> with AutoRefr
             ),
           ];
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+            padding: const EdgeInsets.fromLTRB(AppSpace.m, AppSpace.s, AppSpace.m, AppSpace.l + 8),
             children: [for (var i = 0; i < children.length; i++) children[i].staggered(i)],
           );
         },
-      ),
-    );
-  }
-}
-
-class _QuickAction extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  const _QuickAction({required this.icon, required this.label, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Bouncy(
-      child: Card(
-        margin: EdgeInsets.zero,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
-            child: Column(children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(color: cs.primaryContainer, borderRadius: BorderRadius.circular(14)),
-                child: Icon(icon, color: cs.onPrimaryContainer),
-              ),
-              const SizedBox(height: 8),
-              Text(label,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-            ]),
-          ),
-        ),
       ),
     );
   }

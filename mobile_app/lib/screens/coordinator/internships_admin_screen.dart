@@ -97,7 +97,7 @@ class _InternshipsAdminScreenState extends State<InternshipsAdminScreen> with Au
                       },
                       extraChips: [
                         if (st != 'open') StatusChip(st, small: true),
-                        if (i.isFeatured) Pill('Featured', icon: Icons.star_rounded, color: cs.secondary),
+                        if (i.isFeatured) const Pill('Featured', icon: Icons.star_rounded),
                       ],
                       trailing: IconButton(
                         tooltip: i.isFeatured ? 'Remove from featured' : 'Mark as featured',
@@ -108,7 +108,7 @@ class _InternshipsAdminScreenState extends State<InternshipsAdminScreen> with Au
                           child: Icon(
                             i.isFeatured ? Icons.star_rounded : Icons.star_outline_rounded,
                             key: ValueKey(i.isFeatured),
-                            color: i.isFeatured ? cs.secondary : cs.onSurfaceVariant,
+                            color: i.isFeatured ? cs.primary : cs.onSurfaceVariant,
                           ),
                         ),
                       ),

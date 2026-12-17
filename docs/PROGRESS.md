@@ -93,6 +93,13 @@ Resume from the first unticked item. Source of truth: `docs/SPEC.md`.
 - [x] App: Posts feed (drawer for every role, coordinator dashboard link, latest-post banner on student Home and company Dashboard), `PostCard` (avatar, name + blue badge, Follow, time, edited, audience, pinned chip, See more, image, reaction summary, comment count, Like with long-press picker, Comment, owner ⋮), comments sheet (edit / delete per rules), reactions sheet, `PostFormScreen`, `PostDetailScreen` (post notifications open it), `CoordinatorProfileScreen` (cover, photo, badge, position, bio, followers, posts, Follow / Following + their posts), bio in Edit profile, "View public profile" on the coordinator's Profile
 - [x] Tests: `widget_test` 4 new post tests (audience / pagination / owner-only, reactions + grouped notification, comments permissions, follow + follower notifications); `ui_smoke_test` posts feed, coordinator profile, post form, post detail + an interaction test (like, long-press picker → Love, add comment, follow) at 360 px, text ×1.3, light + dark → `flutter test` **32 passed**; workflow test section 13 → **155 passed, 0 failed**
 
+## Stage 10 – One calm colour system, dashboards, notification targets, time zone (17 Dec 2026)
+- [x] Design (SPEC §6): every colour in `lib/theme/app_theme.dart` (`AppColors`, `AppTokens` / `context.tokens`, `AppSpace`); primary `#2563EB` / dark `#60A5FA`, amber `#F59E0B` only for attention, status chips success / pending / error (12 % tint); neutrals per SPEC; plain cards (1 px border, radius 16, soft shadow light only); no gradients / glass circles / coloured card backgrounds anywhere (hero cards, featured carousel, category / internship / vacancy headers, interview card, notices, latest-post banner, pinned posts, drawer, login, splash, profile cover); category colours only on `CategoryIconBox`; charts use primary + status colours; no `Colors.*` / hex values in screens; PDFs read their colours from `AppColors`
+- [x] Dashboards: `HeaderCard` (solid blue) + `NeedsAttention` (amber counts > 0, "All caught up") + small `StatCard` grid (blue icon, no arrows) + `LinkList` "Manage" for coordinator, company and student Home; "Needs attention" opens Approvals on the right list (`ApprovalsTab.focus`) / Placements / Applicants / Interns; GET /dashboard (coordinator) now also returns `pending_reports` and `posts` (PHP + mock)
+- [x] Bug: notifications open what they are about (`screens/common/notification_target.dart`, table in SPEC §4): application / placement / progress (+ that week's report sheet) / evaluation + certificate / account → Home or Approvals / post; tap also marks read. Mock notifications now carry the same `ref_id` as PHP (seed too)
+- [x] Bug: timestamps were shown ~11 h early in phpMyAdmin — the XAMPP MySQL server ran with `system_time_zone = America/Los_Angeles` (global `SYSTEM`), so every session that did not set its own zone (phpMyAdmin, mysql CLI, SQL scripts) showed / wrote LA time. The API was already right (PDO `SET time_zone='+03:00'` + PHP Africa/Mogadishu; all `created_at` / `updated_at` are TIMESTAMP, stored as UTC). Fix: `default-time-zone = '+03:00'` in `C:\xampp\mysql\bin\my.ini` + `SET GLOBAL time_zone='+03:00'` (active now, no restart needed); SQL scripts 01/02/04 start with `SET time_zone = '+03:00'`; workflow test CLI uses `+03:00`
+- [x] Tests: `ui_smoke_test` dashboards (header, needs attention → Approvals lists, stat grid, manage, no gradients; light + dark, 360 px, text ×1.3) + notification targets (every type, student / company / coordinator) → `flutter test` **34 passed**; workflow sections 15 (time zone) + 16 (notification ref_id) → **170 passed, 0 failed**; `flutter analyze` 0 issues
+
 ## Automated workflow test (real API)
 `bash mobile_app/tools/api_workflow_test.sh` (Git Bash; Apache + MySQL running). It snapshots the DB, runs the steps below
 with curl, then deletes every row and uploaded file it created and restores the seed accounts' photos.
@@ -111,7 +118,9 @@ with curl, then deletes every row and uploaded file it created and restores the 
 11. New student + new company register (pending: cannot apply / post) → coordinator verifies / approves → status changes; photo / cover upload
 12. JWT security: `api_tokens` table gone; token = 3 parts, payload role/sub, 7 days; no token / garbage / tampered payload (role → coordinator) / tampered signature / `alg: none` / expired (correctly signed, exp in the past) → 401 "Session expired, please sign in again"; blocked user's token → 401 and login → 403; logout → 200
 13. Posts: follow toggle (coordinator 403, unknown 404), student / company cannot post (403), 422 for empty text / bad audience, students-only post → follower notified, non-follower company not; audience filtering (company 403 on the post, not in its feed), pagination, other coordinator cannot edit / pin / delete / change image (403), pin first + not "edited", edit, image upload; reactions: like → same type removes → love replaces (still one row per user), company 403, another coordinator reacts, ONE grouped reaction notification; comments: add (owner notified), company 403, empty 422, edit own, owner cannot edit others (403), other coordinator cannot delete (403), post owner deletes, author deletes own; bio + public profile (verified, is_following, posts by audience); delete post → reactions + comments cascade
-14. Company + coordinator dashboards, reports summary (certificates = 1)
+14. Company + coordinator dashboards (coordinator has `posts`, `pending_reports`), reports summary (certificates = existing + 1)
+15. Time zone: MySQL global time_zone = +03:00; saving an internship (DEFAULT CURRENT_TIMESTAMP), applications.updated_at (PHP NOW()), notifications.created_at, placements.updated_at and the API's saved_at are all within 2 min of Mogadishu "now"
+16. Notifications carry the right ref_id: application → application id, placement / evaluation / progress → placement id, no notification without ref_id
 
 ## Manual test checklist (phone / emulator, real API)
 Before: XAMPP Apache + MySQL on; phone on the same Wi-Fi; Login → "Server: … · Change" → enter the laptop IP → **Test connection** → Save.
@@ -125,7 +134,8 @@ Before: XAMPP Apache + MySQL on; phone on the same Wi-Fi; Login → "Server: …
 - [ ] After completion + certificate: download the certificate PDF
 
 **Company (alta@gmail.com / 123, role Company)**
-- [ ] Home: stat cards, "Applicants per vacancy" chart, quick actions
+- [ ] Home: blue header, "Needs attention" (new applications, interviews, reports), stat grid, Manage list, "Applicants per vacancy" chart
+- [ ] Notification "New progress report" → placement opens with that week's report
 - [ ] Vacancies → "+ Post vacancy": category picker grid, cover image, dates → Publish
 - [ ] Vacancy ⋮ menu: Edit · Close / Reopen · View applicants · Delete (confirm)
 - [ ] Applicants tabs New / Shortlisted / Interview / Selected / Rejected (counts change)
@@ -133,7 +143,9 @@ Before: XAMPP Apache + MySQL on; phone on the same Wi-Fi; Login → "Server: …
 - [ ] Interns → placement: approve / request revision of a weekly report, Evaluate (5 sliders + recommendation, then "Update evaluation"), Complete / Terminate
 
 **Coordinator (alta@gmail.com / 123, role Coordinator)**
-- [ ] Home: alerts (pending approvals, inactive placements, certificates ready), stat cards, 3 charts
+- [ ] Home: blue header, "Needs attention" (amber counts; tap "Companies to approve" → Approvals on Companies), small stat grid, Manage list; light + dark look calm (no gradients)
+- [ ] Notifications: tap each one → it opens what it is about (placement / post / Approvals list) and becomes read
+- [ ] phpMyAdmin → saved_internships / notifications: created_at shows the same time as the phone (Mogadishu)
 - [ ] Approvals: approve the selected placement
 - [ ] Drawer → Students / Companies: search, filter, view profile, Verify / Approve, Block (confirm) / Unblock
 - [ ] Drawer → Categories: add (icon grid + colour), edit, deactivate, delete a used category → clear "used by N internship(s)" message

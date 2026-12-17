@@ -177,11 +177,11 @@ class _CategoryFormState extends State<_CategoryForm> {
           // live preview
           Center(
             child: Column(children: [
-              CategoryIconBox(icon: _icon, color: _color, size: 64, solid: true),
+              CategoryIconBox(icon: _icon, color: _color, size: 64),
               const SizedBox(height: 6),
               ValueListenableBuilder(
                 valueListenable: _name,
-                builder: (_, v, __) => Pill(v.text.trim().isEmpty ? 'Category name' : v.text.trim(), color: color),
+                builder: (_, v, __) => Pill(v.text.trim().isEmpty ? 'Category name' : v.text.trim()),
               ),
             ]),
           ),
@@ -209,7 +209,7 @@ class _CategoryFormState extends State<_CategoryForm> {
                     color: _icon == e.key ? color : categoryTint(context, color),
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: Icon(e.value, color: _icon == e.key ? Colors.white : color),
+                  child: Icon(e.value, color: _icon == e.key ? AppColors.white : color),
                 ),
               ),
           ]),
@@ -237,7 +237,7 @@ class _CategoryFormState extends State<_CategoryForm> {
                         shape: BoxShape.circle,
                         border: Border.all(color: selected ? cs.onSurface : Colors.transparent, width: 3),
                       ),
-                      child: selected ? const Icon(Icons.check_rounded, color: Colors.white, size: 20) : null,
+                      child: selected ? const Icon(Icons.check_rounded, color: AppColors.white, size: 20) : null,
                     ),
                   ),
                 );

@@ -10,6 +10,8 @@
 --  MariaDB 10.4: no RENAME INDEX, so indexes are dropped and re-created.
 -- =====================================================================
 USE internship_db;
+-- every NOW() / CURRENT_TIMESTAMP and every literal timestamp below = Mogadishu time (UTC+3)
+SET time_zone = '+03:00';
 
 -- 1. announcements -> posts
 RENAME TABLE announcements TO posts;

@@ -22,7 +22,10 @@ import '../../services/data_sync.dart';
 /// Pops with true when the placement was deleted.
 class PlacementDetailScreen extends StatefulWidget {
   final int id;
-  const PlacementDetailScreen({super.key, required this.id});
+
+  /// Opens the report of this week once the placement is loaded (from a notification).
+  final int? openWeek;
+  const PlacementDetailScreen({super.key, required this.id, this.openWeek});
 
   @override
   State<PlacementDetailScreen> createState() => _PlacementDetailScreenState();
@@ -31,6 +34,17 @@ class PlacementDetailScreen extends StatefulWidget {
 class _PlacementDetailScreenState extends State<PlacementDetailScreen> with AutoRefresh {
   late Future<Placement> _future = Repo.placement(widget.id);
   bool _busy = false;
+  bool _weekOpened = false;
+
+  void _openWeek(Placement p, String role) {
+    if (_weekOpened || widget.openWeek == null) return;
+    _weekOpened = true;
+    final r = p.reports.where((x) => x.weekNo == widget.openWeek).firstOrNull;
+    if (r == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _openReport(p, r, role);
+    });
+  }
 
   @override
   Future<void> reloadData() async {
@@ -160,7 +174,9 @@ class _PlacementDetailScreenState extends State<PlacementDetailScreen> with Auto
       onRetry: refresh,
       scaffoldTitle: 'Placement',
       loading: const DetailSkeleton(),
-      builder: (p) => Scaffold(
+      builder: (p) {
+        _openWeek(p, role);
+        return Scaffold(
         appBar: AppBar(
           title: const Text('Placement'),
           actions: [
@@ -181,7 +197,8 @@ class _PlacementDetailScreenState extends State<PlacementDetailScreen> with Auto
             children: _sections(context, p, role).indexed.map((e) => e.$2.staggered(e.$1)).toList(),
           ),
         ),
-      ),
+      );
+      },
     );
   }
 
@@ -193,7 +210,7 @@ class _PlacementDetailScreenState extends State<PlacementDetailScreen> with Auto
     final s = p.student;
     return [
       // ---------- hero ----------
-      GradientHeroCard(
+      HeaderCard(
         subtitle: p.companyName,
         title: p.internshipTitle,
         lines: [
@@ -267,8 +284,7 @@ class _PlacementDetailScreenState extends State<PlacementDetailScreen> with Auto
             InfoRow(Icons.timelapse_rounded, 'Planned duration', '${p.durationWeeks} weeks'),
             if (p.coordinatorNote != null) InfoRow(Icons.chat_outlined, 'Coordinator note', p.coordinatorNote),
             if (p.hasCertificate)
-              InfoRow(Icons.workspace_premium_rounded, 'Certificate', '${p.certificateNo} · ${fmtDate(p.certificateDate)}',
-                  color: cs.secondary),
+              InfoRow(Icons.workspace_premium_rounded, 'Certificate', '${p.certificateNo} · ${fmtDate(p.certificateDate)}'),
           ]),
         ),
       ),
@@ -302,7 +318,6 @@ class _PlacementDetailScreenState extends State<PlacementDetailScreen> with Auto
                   ]),
                 if (coordinator && p.canIssueCertificate)
                   FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: cs.secondary, foregroundColor: cs.onSecondary),
                     onPressed: _busy ? null : () => _certificate(p),
                     icon: const Icon(Icons.workspace_premium_rounded),
                     label: const Text('Issue certificate'),
@@ -536,7 +551,7 @@ class _ReportSheetState extends State<_ReportSheet> {
                     child: AppImage(r.attachment, height: 160, width: double.infinity, radius: BorderRadius.circular(14)),
                   ),
           ),
-        if (r.companyComment != null) _quote('Company comment', r.companyComment!, cs.secondary),
+        if (r.companyComment != null) _quote('Company comment', r.companyComment!, cs.onSurfaceVariant),
         if (r.coordinatorComment != null && !coordinator) _quote('Coordinator comment', r.coordinatorComment!, cs.primary),
         if (coordinator || widget.canReview) ...[
           const SizedBox(height: 4),

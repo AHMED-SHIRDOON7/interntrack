@@ -29,6 +29,7 @@ import 'package:internship_tracker/screens/coordinator/students_screen.dart';
 import 'package:internship_tracker/screens/profiles/company_profile_screen.dart';
 import 'package:internship_tracker/screens/profiles/student_profile_screen.dart';
 import 'package:internship_tracker/screens/coordinator/coordinator_shell.dart';
+import 'package:internship_tracker/screens/coordinator/approvals_tab.dart';
 import 'package:internship_tracker/screens/placements/placement_detail_screen.dart';
 import 'package:internship_tracker/screens/student/category_screen.dart';
 import 'package:internship_tracker/screens/student/my_internship_tab.dart';
@@ -459,5 +460,183 @@ void main() {
       await wait(t, 1500);
       await unmount(t);
     }
+  });
+
+  // ---------------------------------------------------------------
+  //  Design system: dashboards (Part 2) — 360 px, text ×1.3, light + dark
+  // ---------------------------------------------------------------
+  /// No decoration on screen uses a gradient (one calm colour system).
+  void expectNoGradients(WidgetTester t) {
+    for (final w in t.widgetList(find.byWidgetPredicate((w) => w is Container || w is DecoratedBox || w is Ink))) {
+      final d = switch (w) {
+        Container c => c.decoration,
+        DecoratedBox b => b.decoration,
+        Ink i => i.decoration,
+        _ => null,
+      };
+      expect(d is BoxDecoration ? d.gradient : null, isNull, reason: 'gradient found on ${w.runtimeType}');
+    }
+  }
+
+  testWidgets('dashboards: blue header, needs attention, stat grid, manage list (light + dark)', (t) async {
+    for (final dark in [false, true]) {
+      // coordinator
+      final k = await loggedIn(t, 'coordinator@agency.so', role: Roles.coordinator, password: 'admin123');
+      await pumpApp(t, k, const CoordinatorShell(), dark: dark);
+      await wait(t, 1500);
+      expect(find.text('Placement Agency'), findsWidgets);
+      expect(find.text('Needs attention'), findsOneWidget);
+      for (final label in ['Student accounts to verify', 'Companies to approve', 'Placements to approve', 'Weekly reports waiting for review']) {
+        expect(find.text(label), findsOneWidget, reason: label);
+      }
+      expect(find.text('All caught up'), findsNothing);
+      expectNoGradients(t);
+      for (final label in ['Students', 'Companies', 'Open internships', 'Ongoing placements', 'Completed', 'Posts', 'Manage']) {
+        for (var i = 0; i < 15 && find.text(label).evaluate().isEmpty; i++) {
+          await t.drag(find.byType(Scrollable).first, const Offset(0, -150), warnIfMissed: false);
+          await wait(t, 200);
+        }
+        expect(find.text(label), findsWidgets, reason: label);
+      }
+      for (final label in ['Categories', 'Internships', 'Reports']) {
+        expect(find.text(label), findsWidgets, reason: label);
+      }
+      // "Needs attention" → the right list (Approvals tab, Companies, pending)
+      await t.drag(find.byType(Scrollable).first, const Offset(0, 2000));
+      await wait(t, 400);
+      await t.tap(find.text('Companies to approve'));
+      await wait(t, 1500);
+      expect(find.text('Nabad Media House'), findsWidgets);
+      await t.tap(find.text('Home').last);
+      await wait(t, 1000);
+      await t.drag(find.byType(Scrollable).first, const Offset(0, 2000));
+      await wait(t, 400);
+      await t.tap(find.text('Student accounts to verify'));
+      await wait(t, 1500);
+      expect(find.text('Najma Hassan Ali'), findsWidgets);
+      await unmount(t);
+
+      // company
+      final c = await loggedIn(t, 'company@internship.so', role: Roles.company);
+      await pumpApp(t, c, const CompanyShell(), dark: dark);
+      await wait(t, 1500);
+      expect(find.text('Needs attention'), findsOneWidget);
+      expect(find.text('New applications to review'), findsOneWidget);
+      expectNoGradients(t);
+      for (var i = 0; i < 15 && find.text('Manage').evaluate().isEmpty; i++) {
+        await t.drag(find.byType(Scrollable).first, const Offset(0, -150), warnIfMissed: false);
+        await wait(t, 200);
+      }
+      expect(find.text('Manage'), findsOneWidget);
+      expect(find.text('Post vacancy'), findsWidgets);
+      await scrollAll(t);
+      await unmount(t);
+
+      // student
+      final s = await loggedIn(t, 'student2@internship.so');
+      await pumpApp(t, s, const StudentShell(), dark: dark);
+      await wait(t, 1500);
+      expect(find.text('Interviews scheduled'), findsOneWidget);
+      expect(find.text('Open applications'), findsOneWidget);
+      expectNoGradients(t);
+      await scrollAll(t);
+      await unmount(t);
+    }
+  });
+
+  // ---------------------------------------------------------------
+  //  Bug fix: tapping a notification marks it read AND opens what it is about
+  // ---------------------------------------------------------------
+  testWidgets('notifications open what they are about (every type)', (t) async {
+    bool isRead(String title) => MockBackend.instance.notifications.firstWhere((n) => n['title'] == title)['is_read'] == 1;
+    Future<void> tapNotification(String title) async {
+      for (var i = 0; i < 20 && find.text(title).evaluate().isEmpty; i++) {
+        await t.drag(find.byType(Scrollable).last, const Offset(0, -200), warnIfMissed: false);
+        await wait(t, 200);
+      }
+      final f = find.text(title).first;
+      await t.ensureVisible(f);
+      await wait(t, 300);
+      await t.tap(f);
+      await wait(t, 1800);
+    }
+
+    Future<void> back() async {
+      final sheet = find.byType(BottomSheet);
+      if (sheet.evaluate().isNotEmpty) {
+        Navigator.of(t.element(sheet.first)).pop();
+        await wait(t, 600);
+      }
+      t.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await wait(t, 1000);
+    }
+
+    // student (Hodan): progress → placement + that week's report; post → the post; placement → My Internship
+    final hodan = await loggedIn(t, 'student@internship.so');
+    await pumpApp(t, hodan, const NotificationsScreen());
+    await tapNotification('Report needs revision');
+    expect(isRead('Report needs revision'), isTrue);
+    expect(find.byType(StudentPlacementScreen), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget); // Week 4 report opened
+    expect(find.textContaining('Week 4'), findsWidgets);
+    await back();
+    await tapNotification('New post from Ilhan Abdullahi Nur');
+    expect(find.byType(PostDetailScreen), findsOneWidget);
+    await back();
+    await unmount(t);
+    await pumpApp(t, hodan, const StudentShell());
+    await t.tap(find.byTooltip('Notifications'));
+    await wait(t, 1500);
+    await tapNotification('Placement approved!');
+    expect(find.byType(NotificationsScreen), findsNothing); // closed → My Internship tab
+    expect(find.text('Software Developer Intern'), findsWidgets);
+    await unmount(t);
+
+    // student 2: application → that application
+    final s2 = await loggedIn(t, 'student2@internship.so');
+    await pumpApp(t, s2, const NotificationsScreen());
+    await tapNotification('Interview scheduled');
+    expect(find.byType(StudentApplicationScreen), findsOneWidget);
+    expect(find.text('Microfinance Officer Intern'), findsWidgets);
+    await unmount(t);
+
+    // pending student: account → Home
+    final pending = await loggedIn(t, 'pending.student@internship.so');
+    await pumpApp(t, pending, const StudentShell());
+    await t.tap(find.text('Explore').last);
+    await wait(t);
+    await t.tap(find.byTooltip('Notifications'));
+    await wait(t, 1500);
+    await tapNotification('Welcome, Najma!');
+    expect(find.byType(NotificationsScreen), findsNothing);
+    expect(find.text('Najma Hassan Ali'), findsWidgets); // Home header
+    await unmount(t);
+
+    // company: application → application detail; progress → placement + Week 5 report
+    final co = await loggedIn(t, 'company@internship.so', role: Roles.company);
+    await pumpApp(t, co, const NotificationsScreen());
+    await tapNotification('New application');
+    expect(find.byType(ApplicationDetailScreen), findsOneWidget);
+    await back();
+    await tapNotification('New progress report');
+    expect(find.byType(PlacementDetailScreen), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.textContaining('Week 5'), findsWidgets);
+    await unmount(t);
+
+    // coordinator: placement → placement detail; account → Approvals (Companies)
+    final k = await loggedIn(t, 'coordinator@agency.so', role: Roles.coordinator, password: 'admin123');
+    await pumpApp(t, k, const NotificationsScreen());
+    await tapNotification('Placement pending approval');
+    expect(find.byType(PlacementDetailScreen), findsOneWidget);
+    await unmount(t);
+    await pumpApp(t, k, const CoordinatorShell());
+    await t.tap(find.byTooltip('Notifications'));
+    await wait(t, 1500);
+    await tapNotification('New company');
+    expect(find.byType(NotificationsScreen), findsNothing);
+    expect(find.byType(ApprovalsTab), findsOneWidget);
+    expect(find.text('Nabad Media House'), findsWidgets);
+    await unmount(t);
   });
 }

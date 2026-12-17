@@ -194,7 +194,7 @@ class _DonutChartState extends State<DonutChart> {
                     color: items[i].color,
                     radius: i == _touched ? 38 : 30,
                     title: i == _touched ? '${(items[i].value / total * 100).round()}%' : '',
-                    titleStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
+                    titleStyle: TextStyle(color: Theme.of(context).colorScheme.surface, fontWeight: FontWeight.w700, fontSize: 12),
                   ),
               ],
             ),

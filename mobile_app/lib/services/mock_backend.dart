@@ -311,7 +311,7 @@ class MockBackend {
       ..['company_industry'] = company['industry']
       ..['category_name'] = cat['name'] ?? ''
       ..['category_icon'] = cat['icon'] ?? 'work'
-      ..['category_color'] = cat['color'] ?? '#1565C0'
+      ..['category_color'] = cat['color'] ?? '#2563EB'
       ..['applicants'] = applications.where((a) => a['internship_id'] == i['id'] && a['status'] != 'withdrawn').length
       ..['remaining_slots'] = ((i['slots'] as int) - _takenSlots(i['id'] as int)).clamp(0, 9999);
     if (caller != null && caller.type == 'student') {
@@ -343,7 +343,7 @@ class MockBackend {
       ..['work_type'] = i['work_type']
       ..['category_name'] = cat['name'] ?? ''
       ..['category_icon'] = cat['icon'] ?? 'work'
-      ..['category_color'] = cat['color'] ?? '#1565C0'
+      ..['category_color'] = cat['color'] ?? '#2563EB'
       ..['student_name'] = s['full_name']
       ..['student_photo'] = s['photo']
       ..['student_institution'] = s['institution']
@@ -392,7 +392,7 @@ class MockBackend {
       ..['company_logo'] = c['logo']
       ..['category_name'] = cat['name'] ?? ''
       ..['category_icon'] = cat['icon'] ?? 'work'
-      ..['category_color'] = cat['color'] ?? '#1565C0'
+      ..['category_color'] = cat['color'] ?? '#2563EB'
       ..['duration_weeks'] = weeks
       ..['approved_reports'] = approved
       ..['total_reports'] = reps.length
@@ -506,7 +506,7 @@ class MockBackend {
     switch (status) {
       case 'approved':
         _notify(type, id, student ? 'Your account has been verified' : 'Your company has been approved',
-            student ? 'You can now apply for internships.' : 'You can now post internships.', 'account');
+            student ? 'You can now apply for internships.' : 'You can now post internships.', 'account', id);
       case 'rejected':
         _notify(type, id, student ? 'Verification not approved' : 'Company approval not granted',
             'Reason: $note. Please update your profile; the coordinator will review it again.', 'account');
@@ -540,8 +540,8 @@ class MockBackend {
         // close the internship when the accepted placements reach the slots
         if (_takenSlots(i['id'] as int) >= (i['slots'] as int)) i['status'] = 'closed';
         _notify('student', p['student_id'] as int, 'Placement approved!',
-            'Congratulations! Your internship "$title" has started. Submit a progress report every week.', 'placement');
-        _notify('company', p['company_id'] as int, 'Placement approved', '$sname — "$title" has been approved', 'placement');
+            'Congratulations! Your internship "$title" has started. Submit a progress report every week.', 'placement', p['id'] as int);
+        _notify('company', p['company_id'] as int, 'Placement approved', '$sname — "$title" has been approved', 'placement', p['id'] as int);
       case 'rejected':
         if (p['status'] != 'pending_approval') throw _HttpError(409, 'This placement is not pending approval');
         if (note == null || note.isEmpty) throw _HttpError(422, 'A note is required when rejecting');
@@ -552,8 +552,8 @@ class MockBackend {
           app['status'] = 'rejected';
           app['updated_at'] = ts(_now);
         }
-        _notify('student', p['student_id'] as int, 'Placement not approved', 'The placement for "$title" was rejected: $note', 'placement');
-        _notify('company', p['company_id'] as int, 'Placement not approved', 'The coordinator rejected the placement of $sname for "$title": $note', 'placement');
+        _notify('student', p['student_id'] as int, 'Placement not approved', 'The placement for "$title" was rejected: $note', 'placement', p['id'] as int);
+        _notify('company', p['company_id'] as int, 'Placement not approved', 'The coordinator rejected the placement of $sname for "$title": $note', 'placement', p['id'] as int);
       default: // pending = reopen
         if (p['status'] != 'rejected') throw _HttpError(409, 'Only a rejected placement can be reopened');
         final busy = placements.any((x) =>
@@ -569,8 +569,8 @@ class MockBackend {
           app['status'] = 'selected';
           app['updated_at'] = ts(_now);
         }
-        _notify('student', p['student_id'] as int, 'Placement under review again', 'The coordinator reopened your placement for "$title".', 'placement');
-        _notify('company', p['company_id'] as int, 'Placement under review again', 'The placement of $sname for "$title" was reopened.', 'placement');
+        _notify('student', p['student_id'] as int, 'Placement under review again', 'The coordinator reopened your placement for "$title".', 'placement', p['id'] as int);
+        _notify('company', p['company_id'] as int, 'Placement under review again', 'The placement of $sname for "$title" was reopened.', 'placement', p['id'] as int);
     }
     p['updated_at'] = ts(_now);
     _recordDecision('placement', p['id'] as int, status, (note == null || note.isEmpty) ? null : note, c.id, row: row);
@@ -1077,7 +1077,7 @@ class MockBackend {
       };
       _fillInternship(r, row, creating: true);
       internships.add(row);
-      _notifyCoordinators('New internship', '${c.row['company_name']} posted "${row['title']}"', 'application');
+      _notifyCoordinators('New internship', '${c.row['company_name']} posted "${row['title']}"', 'application', row['id'] as int);
       return _created(_internshipJson(row), 'Internship published');
     });
     _route('PUT', '/internships/{id}', (r) {
@@ -1164,7 +1164,7 @@ class MockBackend {
       final i = _find(internships, a['internship_id'] as int);
       if (i != null) {
         _notify('company', i['company_id'] as int, 'Application withdrawn',
-            '${c.row['full_name']} withdrew the application for "${i['title']}"', 'application');
+            '${c.row['full_name']} withdrew the application for "${i['title']}"', 'application', a['id'] as int);
       }
       return _ok(_applicationJson(a), 'Application withdrawn');
     });
@@ -1245,9 +1245,9 @@ class MockBackend {
       p['updated_at'] = ts(_now);
       final title = _find(internships, p['internship_id'] as int)?['title'] ?? '';
       final what = 'Dates: ${p['start_date']} – ${p['end_date']} · Supervisor: ${p['workplace_supervisor'] ?? '-'}';
-      _notify('student', p['student_id'] as int, 'Placement details updated', '"$title" — $what', 'placement');
+      _notify('student', p['student_id'] as int, 'Placement details updated', '"$title" — $what', 'placement', p['id'] as int);
       if (c.type == 'coordinator') {
-        _notify('company', p['company_id'] as int, 'Placement details updated', 'The coordinator updated "$title" — $what', 'placement');
+        _notify('company', p['company_id'] as int, 'Placement details updated', 'The coordinator updated "$title" — $what', 'placement', p['id'] as int);
       }
       return _ok(_placementJson(p), 'Placement updated');
     });
@@ -1281,7 +1281,7 @@ class MockBackend {
       r.require(['workplace_supervisor']);
       p['workplace_supervisor'] = r.str('workplace_supervisor');
       p['updated_at'] = ts(_now);
-      _notify('student', p['student_id'] as int, 'New supervisor', 'Your workplace supervisor: ${p['workplace_supervisor']}', 'placement');
+      _notify('student', p['student_id'] as int, 'New supervisor', 'Your workplace supervisor: ${p['workplace_supervisor']}', 'placement', p['id'] as int);
       return _ok(_placementJson(p), 'Supervisor saved');
     });
     _route('PUT', '/placements/{id}/status', (r) {
@@ -1295,14 +1295,14 @@ class MockBackend {
       if (st == 'completed') p['end_date'] = date(_today);
       final title = _find(internships, p['internship_id'] as int)?['title'] ?? '';
       final msg = st == 'completed' ? 'Congratulations! Your internship "$title" is completed.' : 'Your internship "$title" was terminated.';
-      _notify('student', p['student_id'] as int, st == 'completed' ? 'Internship completed' : 'Internship terminated', msg, 'placement');
+      _notify('student', p['student_id'] as int, st == 'completed' ? 'Internship completed' : 'Internship terminated', msg, 'placement', p['id'] as int);
       if (c.type == 'company') {
         _notifyCoordinators('Placement $st', '${c.row['company_name']}: "$title" — $st', 'placement', p['id'] as int);
         if (st == 'completed' && evaluations.any((e) => e['placement_id'] == p['id'])) {
           _notifyCoordinators('Certificate ready to issue', '"$title" is completed and evaluated.', 'evaluation', p['id'] as int);
         }
       } else {
-        _notify('company', p['company_id'] as int, 'Placement $st', 'Coordinator: "$title" — $st', 'placement');
+        _notify('company', p['company_id'] as int, 'Placement $st', 'Coordinator: "$title" — $st', 'placement', p['id'] as int);
       }
       return _ok(_placementJson(p), st == 'completed' ? 'Placement completed' : 'Placement terminated');
     });
@@ -1326,7 +1326,7 @@ class MockBackend {
       rep['company_comment'] = r.strOrNull('comment') ?? rep['company_comment'];
       _notify('student', p['student_id'] as int,
           st == 'approved' ? 'Report approved' : 'Report needs revision',
-          'Week ${rep['week_no']}: ${st == 'approved' ? 'approved' : rep['company_comment']}', 'progress');
+          'Week ${rep['week_no']}: ${st == 'approved' ? 'approved' : rep['company_comment']}', 'progress', p['id'] as int);
       return _ok(_reportJson(rep), st == 'approved' ? 'Report approved' : 'Report returned for revision');
     });
     _route('PUT', '/progress/{id}/comment', (r) {
@@ -1744,8 +1744,9 @@ class MockBackend {
     students.add(row);
     _openApproval('student', row['id'] as int);
     _notify('student', row['id'] as int, 'Welcome, ${row['full_name']}!',
-        'Your account will be verified by ${_agency()}. In the meantime, complete your profile.', 'account');
-    _notifyCoordinators('New student', '${row['full_name']} (${row['institution']}) registered and is awaiting verification', 'account');
+        'Your account will be verified by ${_agency()}. In the meantime, complete your profile.', 'account', row['id'] as int);
+    _notifyCoordinators('New student', '${row['full_name']} (${row['institution']}) registered and is awaiting verification', 'account',
+        row['id'] as int);
     final token = _issueToken('student', row['id'] as int);
     return _created({'token': token, 'user': _userJson('student', row)},
         'Registration successful. Your account is awaiting verification.');
@@ -1772,8 +1773,8 @@ class MockBackend {
     companies.add(row);
     _openApproval('company', row['id'] as int);
     _notify('company', row['id'] as int, 'Welcome, ${row['company_name']}!',
-        'Your company will be approved by ${_agency()}. After that you can post internships.', 'account');
-    _notifyCoordinators('New company', '${row['company_name']} registered and is awaiting approval', 'account');
+        'Your company will be approved by ${_agency()}. After that you can post internships.', 'account', row['id'] as int);
+    _notifyCoordinators('New company', '${row['company_name']} registered and is awaiting approval', 'account', row['id'] as int);
     final token = _issueToken('company', row['id'] as int);
     return _created({'token': token, 'user': _userJson('company', row)},
         'Registration successful. Your company is awaiting approval.');
@@ -1891,6 +1892,8 @@ class MockBackend {
           'completed_placements': placements.where((p) => p['status'] == 'completed').length,
           'inactive_placements': pjs.where((p) => p['inactive'] == true).length,
           'certificates_issued': placements.where((p) => p['certificate_no'] != null).length,
+          'pending_reports': reports.where((x) => x['status'] == 'submitted').length,
+          'posts': posts.length,
           'certificates_ready': placements
               .where((p) =>
                   p['status'] == 'completed' && p['certificate_no'] == null && evaluations.any((e) => e['placement_id'] == p['id']))
@@ -2019,8 +2022,9 @@ class MockBackend {
       };
       applications.add(a);
     }
-    _notify('company', i['company_id'] as int, 'New application', '${c.row['full_name']} applied for "${i['title']}"', 'application');
-    _notify('student', c.id, 'Application submitted', 'You applied for "${i['title']}". The company will review it.', 'application');
+    _notify('company', i['company_id'] as int, 'New application', '${c.row['full_name']} applied for "${i['title']}"', 'application', a['id'] as int);
+    _notify('student', c.id, 'Application submitted', 'You applied for "${i['title']}". The company will review it.', 'application',
+        a['id'] as int);
     return _created(_applicationJson(a), 'Your application was submitted successfully');
   }
 
@@ -2064,12 +2068,12 @@ class MockBackend {
     final title = i['title'];
     switch (to) {
       case 'shortlisted':
-        _notify('student', sid, 'You have been shortlisted', 'Your application for "$title" has been shortlisted.', 'application');
+        _notify('student', sid, 'You have been shortlisted', 'Your application for "$title" has been shortlisted.', 'application', a['id'] as int);
       case 'interview':
         _notify('student', sid, 'Interview scheduled',
-            '"$title": ${a['interview_date']} — ${a['interview_location']}', 'application');
+            '"$title": ${a['interview_date']} — ${a['interview_location']}', 'application', a['id'] as int);
       case 'rejected':
-        _notify('student', sid, 'Application not accepted', 'Unfortunately, your application for "$title" was not accepted.', 'application');
+        _notify('student', sid, 'Application not accepted', 'Unfortunately, your application for "$title" was not accepted.', 'application', a['id'] as int);
       case 'selected':
         final start = _parse(i['start_date']);
         final s = (start == null || start.isBefore(_today)) ? _today : start;
@@ -2092,9 +2096,9 @@ class MockBackend {
         };
         placements.add(p);
         _openApproval('placement', p['id'] as int);
-        _notify('student', sid, 'You have been selected!', 'The company selected you for "$title". ${_agency()} will now review the placement.', 'placement');
+        _notify('student', sid, 'You have been selected!', 'The company selected you for "$title". ${_agency()} will now review the placement.', 'placement', p['id'] as int);
         final sname = _find(students, sid)?['full_name'];
-        _notifyCoordinators('Placement pending approval', '${c.row['company_name']} selected $sname — "$title"', 'placement');
+        _notifyCoordinators('Placement pending approval', '${c.row['company_name']} selected $sname — "$title"', 'placement', p['id'] as int);
     }
     final msg = switch (to) {
       'shortlisted' => 'Applicant shortlisted',
@@ -2139,7 +2143,7 @@ class MockBackend {
       'created_at': ts(_now),
     };
     reports.add(row);
-    _notify('company', p['company_id'] as int, 'New progress report', '${c.row['full_name']} submitted Week $week', 'progress');
+    _notify('company', p['company_id'] as int, 'New progress report', '${c.row['full_name']} submitted Week $week', 'progress', p['id'] as int);
     return _created(_reportJson(row), 'Week $week report submitted');
   }
 
@@ -2166,7 +2170,7 @@ class MockBackend {
     final wasRevision = rep['status'] == 'needs_revision';
     rep['status'] = 'submitted'; // needs_revision → submitted
     if (wasRevision) {
-      _notify('company', p['company_id'] as int, 'Report revised', '${c.row['full_name']} resubmitted Week ${rep['week_no']}', 'progress');
+      _notify('company', p['company_id'] as int, 'Report revised', '${c.row['full_name']} resubmitted Week ${rep['week_no']}', 'progress', p['id'] as int);
     }
     return _ok(_reportJson(rep), 'Report updated');
   }
@@ -2214,7 +2218,7 @@ class MockBackend {
     p['certificate_no'] = 'ITP-$year-${n.toString().padLeft(4, '0')}';
     p['certificate_date'] = date(_today);
     _notify('student', p['student_id'] as int, 'Your certificate is ready!',
-        'Certificate ${p['certificate_no']} has been issued. Download it from "My Internship".', 'evaluation');
+        'Certificate ${p['certificate_no']} has been issued. Download it from "My Internship".', 'evaluation', p['id'] as int);
     return _ok(_placementJson(p), 'Certificate ${p['certificate_no']} issued');
   }
 

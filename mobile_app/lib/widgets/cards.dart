@@ -6,15 +6,15 @@ import '../utils/ui.dart';
 import 'common.dart';
 import 'media.dart';
 
-/// Rounded square with the category icon on a tinted background.
+/// Rounded square with the category icon: icon tinted with the category colour,
+/// background = the same colour at 12%. The ONLY place category colours are used.
 /// [heroTag] makes it fly to the internship detail header.
 class CategoryIconBox extends StatelessWidget {
   final String icon;
   final String color;
   final double size;
   final Object? heroTag;
-  final bool solid;
-  const CategoryIconBox({super.key, required this.icon, required this.color, this.size = 48, this.heroTag, this.solid = false});
+  const CategoryIconBox({super.key, required this.icon, required this.color, this.size = 48, this.heroTag});
 
   @override
   Widget build(BuildContext context) {
@@ -22,11 +22,8 @@ class CategoryIconBox extends StatelessWidget {
     final box = Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        color: solid ? c : categoryTint(context, c, 0.14, 0.25),
-        borderRadius: BorderRadius.circular(size * 0.3),
-      ),
-      child: Icon(categoryIcon(icon), color: solid ? Colors.white : c, size: size * 0.52),
+      decoration: BoxDecoration(color: categoryTint(context, c), borderRadius: BorderRadius.circular(size * 0.3)),
+      child: Icon(categoryIcon(icon), color: c, size: size * 0.52),
     );
     if (heroTag == null) return box;
     return Hero(tag: heroTag!, child: Material(type: MaterialType.transparency, child: box));
@@ -86,10 +83,7 @@ class CategoryTile extends StatelessWidget {
               Container(
                 width: 54,
                 height: 54,
-                decoration: BoxDecoration(
-                  color: categoryTint(context, c, 0.14, 0.24),
-                  borderRadius: BorderRadius.circular(18),
-                ),
+                decoration: BoxDecoration(color: categoryTint(context, c), borderRadius: BorderRadius.circular(16)),
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
@@ -101,13 +95,13 @@ class CategoryTile extends StatelessWidget {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                           decoration: BoxDecoration(
-                            color: c,
+                            color: cs.surface,
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: cs.surface, width: 1.5),
+                            border: Border.all(color: cs.outlineVariant),
                           ),
                           child: Text('${category.openInternships}',
                               textScaler: TextScaler.noScaling,
-                              style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+                              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 10, fontWeight: FontWeight.w700)),
                         ),
                       ),
                   ],
@@ -163,7 +157,6 @@ class InternshipCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final i = internship;
-    final c = categoryColor(i.categoryColor);
     final days = i.daysLeft;
     final urgent = days != null && days >= 0 && days <= 7;
     return Bouncy(
@@ -172,8 +165,6 @@ class InternshipCard extends StatelessWidget {
           onTap: onTap,
           child: Stack(
             children: [
-              // category accent strip
-              Positioned(left: 0, top: 0, bottom: 0, child: Container(width: 4, color: c)),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
                 child: Column(
@@ -209,7 +200,7 @@ class InternshipCard extends StatelessWidget {
                               child: Icon(
                                 i.isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
                                 key: ValueKey(i.isSaved),
-                                color: i.isSaved ? cs.secondary : cs.onSurfaceVariant,
+                                color: i.isSaved ? cs.primary : cs.onSurfaceVariant,
                               ),
                             ),
                           ),
@@ -223,7 +214,7 @@ class InternshipCard extends StatelessWidget {
                         spacing: 6,
                         runSpacing: 6,
                         children: [
-                          Pill(i.categoryName, color: c),
+                          Pill(i.categoryName),
                           Pill(i.location, icon: Icons.place_outlined),
                           Pill(workTypeLabel(i.workType), icon: workTypeIcon(i.workType)),
                           if (showMyStatus && i.myApplicationStatus != null) StatusChip(i.myApplicationStatus!, small: true),
@@ -259,7 +250,7 @@ class InternshipCard extends StatelessWidget {
   }
 }
 
-/// Big card in the "Featured" carousel (category colour gradient).
+/// Card in the "Featured" carousel (plain card, category colour only on the icon).
 class FeaturedCard extends StatelessWidget {
   final Internship internship;
   final VoidCallback onTap;
@@ -267,69 +258,40 @@ class FeaturedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final i = internship;
-    final c = categoryColor(i.categoryColor);
-    final dark = Color.alphaBlend(Colors.black.withValues(alpha: 0.35), c);
     return Bouncy(
-      child: Material(
-        borderRadius: BorderRadius.circular(24),
-        clipBehavior: Clip.antiAlias,
-        child: Ink(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [c, dark]),
-          ),
-          child: InkWell(
-            onTap: onTap,
-            child: Stack(
+      child: Card(
+        margin: EdgeInsets.zero,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Positioned(
-                  right: -24,
-                  bottom: -24,
-                  child: Icon(categoryIcon(i.categoryIcon), size: 130, color: Colors.white.withValues(alpha: 0.12)),
+                Row(
+                  children: [
+                    CategoryIconBox(icon: i.categoryIcon, color: i.categoryColor, size: 42, heroTag: 'featured-internship-${i.id}'),
+                    const Spacer(),
+                    const Pill('Featured', icon: Icons.star_rounded),
+                  ],
                 ),
-                Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Hero(
-                            tag: 'featured-internship-${i.id}',
-                            child: Container(
-                              width: 42,
-                              height: 42,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.22),
-                                borderRadius: BorderRadius.circular(13),
-                              ),
-                              child: Icon(categoryIcon(i.categoryIcon), color: Colors.white, size: 22),
-                            ),
-                          ),
-                          const Spacer(),
-                          const Pill('Featured', icon: Icons.star_rounded, onGradient: true),
-                        ],
-                      ),
-                      const Spacer(),
-                      Text(i.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700, height: 1.2)),
-                      const SizedBox(height: 4),
-                      Text(i.companyName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: Colors.white.withValues(alpha: 0.88), fontSize: 12.5)),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Flexible(child: Pill(i.location, icon: Icons.place_outlined, onGradient: true)),
-                          const SizedBox(width: 6),
-                          Flexible(child: Pill(deadlineText(i.daysLeft), icon: Icons.schedule_rounded, onGradient: true)),
-                        ],
-                      ),
-                    ],
-                  ),
+                const Spacer(),
+                Text(i.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, height: 1.2)),
+                const SizedBox(height: 4),
+                Text(i.companyName,
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5)),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Flexible(child: IconText(Icons.place_outlined, i.location)),
+                    const SizedBox(width: 12),
+                    Flexible(child: IconText(Icons.schedule_rounded, deadlineText(i.daysLeft))),
+                  ],
                 ),
               ],
             ),

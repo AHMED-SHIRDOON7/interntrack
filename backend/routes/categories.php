@@ -17,7 +17,7 @@ function check_category_values(): void
 {
     if (has('name')) max_len('name', 80, 'Name');
     if (has('icon') && !preg_match('/^[a-z0-9_]{2,50}$/', str('icon'))) fail(422, 'Invalid icon key');
-    if (has('color') && !preg_match('/^#[0-9A-Fa-f]{6}$/', str('color'))) fail(422, 'color must be a hex value like #1565C0');
+    if (has('color') && !preg_match('/^#[0-9A-Fa-f]{6}$/', str('color'))) fail(422, 'color must be a hex value like #2563EB');
 }
 
 // GET /categories   (with open_internships count)

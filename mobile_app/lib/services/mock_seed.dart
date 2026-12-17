@@ -506,7 +506,7 @@ extension _Seed on MockBackend {
 
     // ---------------- notifications ----------------
     var nid = 0;
-    void n(String type, int userId, String title, String msg, String kind, int daysAgo, {bool read = false, int hour = 9}) =>
+    void n(String type, int userId, String title, String msg, String kind, int daysAgo, int? ref, {bool read = false, int hour = 9}) =>
         notifications.add({
           'id': ++nid,
           'user_type': type,
@@ -514,36 +514,37 @@ extension _Seed on MockBackend {
           'title': title,
           'message': msg,
           'type': kind,
+          'ref_id': ref,
           'is_read': read ? 1 : 0,
           'created_at': at(daysAgo, hour),
         });
     // student 1 (Hodan)
-    n('student', 1, 'Report needs revision', 'Week 4: Please describe the tasks you completed in more detail.', 'progress', 0, hour: 0);
-    n('student', 1, 'New post from Ilhan Abdullahi Nur', 'Welcome to the new internship season!', 'post', 1, hour: 8);
-    n('student', 1, 'Report approved', 'Week 3: approved', 'progress', 12, read: true);
-    n('student', 1, 'Coordinator comment', 'Week 2: Good progress, keep it up.', 'progress', 20, read: true);
-    n('student', 1, 'Placement approved!', 'Your internship "Software Developer Intern" has started.', 'placement', 36, read: true);
+    n('student', 1, 'Report needs revision', 'Week 4: Please describe the tasks you completed in more detail.', 'progress', 0, 1, hour: 0);
+    n('student', 1, 'New post from Ilhan Abdullahi Nur', 'Welcome to the new internship season!', 'post', 1, 1, hour: 8);
+    n('student', 1, 'Report approved', 'Week 3: approved', 'progress', 12, 1, read: true);
+    n('student', 1, 'Coordinator comment', 'Week 2: Good progress, keep it up.', 'progress', 20, 1, read: true);
+    n('student', 1, 'Placement approved!', 'Your internship "Software Developer Intern" has started.', 'placement', 36, 1, read: true);
     // student 2 (Abdirahman)
-    n('student', 2, 'Interview scheduled', '"Microfinance Officer Intern": Xamar Finance HQ, KM4', 'application', 1);
-    n('student', 2, 'You have been shortlisted', 'Your application for "Web Developer Intern" has been shortlisted.', 'application', 5);
+    n('student', 2, 'Interview scheduled', '"Microfinance Officer Intern": Xamar Finance HQ, KM4', 'application', 1, 7);
+    n('student', 2, 'You have been shortlisted', 'Your application for "Web Developer Intern" has been shortlisted.', 'application', 5, 8);
     // student 11 (pending)
-    n('student', 11, 'Welcome, Najma!', 'Your account will be verified by ${_agency()}. In the meantime, complete your profile.', 'account', 1);
+    n('student', 11, 'Welcome, Najma!', 'Your account will be verified by ${_agency()}. In the meantime, complete your profile.', 'account', 1, 11);
     // companies
-    n('company', 1, 'New application', 'Abdullahi Ahmed Jama applied for "Mobile App Developer Intern"', 'application', 1);
-    n('company', 1, 'New progress report', 'Hodan Mohamed Ali submitted Week 5', 'progress', 2);
-    n('company', 3, 'New application', 'Abdirahman Yusuf Warsame applied for "Accounting & Finance Intern"', 'application', 2);
-    n('company', 6, 'Welcome, Nabad Media House!', 'Your company will be approved by ${_agency()}.', 'account', 2);
+    n('company', 1, 'New application', 'Abdullahi Ahmed Jama applied for "Mobile App Developer Intern"', 'application', 1, 11);
+    n('company', 1, 'New progress report', 'Hodan Mohamed Ali submitted Week 5', 'progress', 2, 1);
+    n('company', 3, 'New application', 'Abdirahman Yusuf Warsame applied for "Accounting & Finance Intern"', 'application', 2, 6);
+    n('company', 6, 'Welcome, Nabad Media House!', 'Your company will be approved by ${_agency()}.', 'account', 2, 6);
     // coordinators
-    n('coordinator', 1, 'Placement pending approval', 'Sahan Telecom Services selected Mohamed Hassan Nur — "Network Engineering Intern"', 'placement', 1);
-    n('coordinator', 1, 'New student', 'Najma Hassan Ali (Benadir University) registered and is awaiting verification', 'account', 1);
-    n('coordinator', 1, 'New company', 'Nabad Media House registered and is awaiting approval', 'account', 2);
+    n('coordinator', 1, 'Placement pending approval', 'Sahan Telecom Services selected Mohamed Hassan Nur — "Network Engineering Intern"', 'placement', 1, 4);
+    n('coordinator', 1, 'New student', 'Najma Hassan Ali (Benadir University) registered and is awaiting verification', 'account', 1, 11);
+    n('coordinator', 1, 'New company', 'Nabad Media House registered and is awaiting approval', 'account', 2, 6);
     // rejected placement (placement 5)
     n('student', 8, 'Placement not approved',
         'The placement for "Community Program Assistant" was rejected: The internship dates clash with the student\'s exam period. '
             'Please re-apply next term.',
-        'placement', 17, read: true);
+        'placement', 17, 5, read: true);
     n('company', 5, 'Placement not approved',
-        'The coordinator rejected the placement of Yusuf Ibrahim Aden for "Community Program Assistant".', 'placement', 17, read: true);
+        'The coordinator rejected the placement of Yusuf Ibrahim Aden for "Community Program Assistant".', 'placement', 17, 5, read: true);
 
     // ---------------- approvals (audit trail behind the status fields) ----------------
     // students 1–10 + 12 verified (12 was blocked later), 11 pending, 9 has a rejected → approved history;

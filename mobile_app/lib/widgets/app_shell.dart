@@ -116,7 +116,7 @@ class AppShellState extends State<AppShell> {
         actions: [
           IconButton(
             tooltip: 'Notifications',
-            onPressed: () => open(const NotificationsScreen()),
+            onPressed: () => open(NotificationsScreen(onGoTab: goTo)),
             icon: Badge(
               isLabelVisible: _unread > 0,
               label: Text(_unread > 99 ? '99+' : '$_unread'),
@@ -217,12 +217,12 @@ class _AppDrawer extends StatelessWidget {
     return Drawer(
       child: Column(
         children: [
-          // ---------- gradient header ----------
+          // ---------- solid header ----------
           Container(
             width: double.infinity,
-            decoration: const BoxDecoration(
-              gradient: AppColors.brandGradient,
-              borderRadius: BorderRadius.only(topRight: Radius.circular(28)),
+            decoration: BoxDecoration(
+              color: context.tokens.header,
+              borderRadius: const BorderRadius.only(topRight: Radius.circular(28)),
             ),
             padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 20, 20, 20),
             child: Column(
@@ -233,12 +233,12 @@ class _AppDrawer extends StatelessWidget {
                 Text(user.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
+                    style: const TextStyle(color: AppColors.white, fontSize: 17, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 2),
                 Text(user.email,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 12.5)),
+                    style: TextStyle(color: AppColors.white.withValues(alpha: 0.85), fontSize: 12.5)),
                 const SizedBox(height: 10),
                 Wrap(spacing: 6, runSpacing: 6, children: [
                   Pill(roleLabel(user.role), icon: roleIcon(user.role), onGradient: true),
@@ -271,7 +271,7 @@ class _AppDrawer extends StatelessWidget {
                   trailing: unread > 0
                       ? Badge(label: Text('$unread'), largeSize: 22, padding: const EdgeInsets.symmetric(horizontal: 8))
                       : null,
-                  onTap: () => openPage(const NotificationsScreen()),
+                  onTap: () => openPage(NotificationsScreen(onGoTab: shell.goTo)),
                 )),
                 // students & companies: Posts feed (the coordinator has it in its role menu)
                 if (!user.isCoordinator)

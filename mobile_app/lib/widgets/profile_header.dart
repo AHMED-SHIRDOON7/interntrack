@@ -66,9 +66,9 @@ class ProfileHeader extends StatelessWidget {
     const ring = 5.0;
 
     Widget circleButton(IconData icon, String tip, VoidCallback onTap) => Material(
-          color: Colors.black.withValues(alpha: 0.35),
+          color: AppColors.black.withValues(alpha: 0.35),
           shape: const CircleBorder(),
-          child: IconButton(tooltip: tip, onPressed: onTap, icon: Icon(icon, color: Colors.white, size: 21)),
+          child: IconButton(tooltip: tip, onPressed: onTap, icon: Icon(icon, color: AppColors.white, size: 21)),
         );
 
     final cover = GestureDetector(
@@ -81,12 +81,12 @@ class ProfileHeader extends StatelessWidget {
           children: [
             coverPhoto == null ? const _CoverFallback() : AppImage(coverPhoto, fallback: const _CoverFallback()),
             // top shade so back / action buttons stay readable on any photo
-            const DecoratedBox(
+            DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.center,
-                  colors: [Color(0x66000000), Color(0x00000000)],
+                  colors: [AppColors.black.withValues(alpha: 0.4), AppColors.black.withValues(alpha: 0)],
                 ),
               ),
             ),
@@ -131,8 +131,8 @@ class ProfileHeader extends StatelessWidget {
                 bottom: 12,
                 child: FilledButton.tonalIcon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: Colors.black.withValues(alpha: 0.45),
-                    foregroundColor: Colors.white,
+                    backgroundColor: AppColors.black.withValues(alpha: 0.45),
+                    foregroundColor: AppColors.white,
                     visualDensity: VisualDensity.compact,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                   ),
@@ -154,7 +154,7 @@ class ProfileHeader extends StatelessWidget {
                       right: 6,
                       bottom: 6,
                       child: Material(
-                        color: cs.secondary,
+                        color: cs.primary,
                         shape: CircleBorder(side: BorderSide(color: cs.surface, width: 3)),
                         child: InkWell(
                           customBorder: const CircleBorder(),
@@ -203,7 +203,7 @@ class ProfileHeader extends StatelessWidget {
               ],
               const SizedBox(height: 10),
               Wrap(spacing: 6, runSpacing: 6, children: [
-                Pill(roleLabel(role), icon: roleIcon(role), color: cs.primary),
+                Pill(roleLabel(role), icon: roleIcon(role)),
                 if (status != null) StatusChip(status!),
                 ...badges,
               ]),
@@ -219,19 +219,7 @@ class _CoverFallback extends StatelessWidget {
   const _CoverFallback();
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(gradient: coverFallbackGradient),
-      child: Stack(children: [
-        Positioned(right: -40, top: -30, child: _circle(180, 0.10)),
-        Positioned(left: -30, bottom: -60, child: _circle(160, 0.08)),
-        Positioned(right: 90, bottom: 20, child: _circle(60, 0.10)),
-      ]),
-    );
-  }
-
-  Widget _circle(double s, double a) =>
-      Container(width: s, height: s, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: a)));
+  Widget build(BuildContext context) => ColoredBox(color: coverFallbackColor(context));
 }
 
 /// Titled card used by the profile sections.

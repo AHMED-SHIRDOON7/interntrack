@@ -85,6 +85,8 @@ $router->get('/dashboard', function () {
         'completed_placements' => $n("SELECT COUNT(*) FROM placements WHERE status = 'completed'"),
         'inactive_placements' => $inactive,
         'certificates_issued' => $n('SELECT COUNT(*) FROM placements WHERE certificate_no IS NOT NULL'),
+        'pending_reports' => $n("SELECT COUNT(*) FROM progress_reports WHERE status = 'submitted'"),
+        'posts' => $n('SELECT COUNT(*) FROM posts'),
         'certificates_ready' => $n(
             "SELECT COUNT(*) FROM placements p WHERE p.status = 'completed' AND p.certificate_no IS NULL
                AND EXISTS (SELECT 1 FROM evaluations e WHERE e.placement_id = p.id)"

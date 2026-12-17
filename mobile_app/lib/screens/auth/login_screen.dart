@@ -132,29 +132,29 @@ class _LoginScreenState extends State<LoginScreen> {
       body: SingleChildScrollView(
         child: Column(
           children: [
-            // ---------- gradient header ----------
+            // ---------- solid header ----------
             Container(
               width: double.infinity,
               padding: EdgeInsets.fromLTRB(24, MediaQuery.paddingOf(context).top + 28, 24, 52),
-              decoration: const BoxDecoration(
-                gradient: AppColors.brandGradient,
-                borderRadius: BorderRadius.vertical(bottom: Radius.circular(36)),
+              decoration: BoxDecoration(
+                color: context.tokens.header,
+                borderRadius: const BorderRadius.vertical(bottom: Radius.circular(36)),
               ),
               child: Column(
                 children: [
                   Container(
                     width: 72,
                     height: 72,
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
-                    child: const Icon(Icons.work_history_rounded, size: 38, color: AppColors.primary),
+                    decoration: BoxDecoration(color: AppColors.white, borderRadius: BorderRadius.circular(22)),
+                    child: Icon(Icons.work_history_rounded, size: 38, color: context.tokens.header),
                   ).animate().scale(duration: 500.ms, curve: Curves.elasticOut),
                   const SizedBox(height: 14),
                   const Text(AppConfig.appName,
-                      style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w700)),
+                      style: TextStyle(color: AppColors.white, fontSize: 26, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text('${AppConfig.agencyName} · Internship Placement',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 13)),
+                      style: TextStyle(color: AppColors.white.withValues(alpha: 0.85), fontSize: 13)),
                 ],
               ),
             ),

@@ -80,14 +80,14 @@ services/mock_backend.dart  in-memory fake of every SPEC endpoint + rules;  mock
 services/repository.dart    Repo: typed method for EVERY endpoint (uploads return (model, message) records)
 services/data_sync.dart     DataSync (fired by ApiService after every successful write) + AutoRefresh mixin = THE refresh pattern
 providers/                  auth_provider.dart (login with role, register, profile, photo / cover upload + remove, CV), theme_provider.dart
-theme/app_theme.dart        AppColors, CategoryPalette, AppRadius, softShadow, AppTheme.light/.dark (Poppins), page transitions
+theme/app_theme.dart        AppColors, AppTokens (context.tokens), AppSpace, CategoryPalette, AppRadius, softShadow, AppTheme.light/.dark (Poppins), page transitions
 utils/ui.dart               status → tone/icon/label, labels, fmtDate/timeAgo/deadlineText, showMsg, runAction, confirm, confirmLogout
 utils/validators.dart       V.email / phone / password / gpa / minLength / intRange ...
 utils/category_style.dart   category icon keys → IconData, categoryColor(hex)
 utils/certificate_pdf.dart  certificate PDF (pdf + printing): download / share;  utils/report_pdf.dart  coordinator report PDF
 utils/file_pick.dart        file_picker wrappers (PDF, image or PDF);  utils/photo_pick.dart  image_picker camera/gallery + change/remove sheet
 utils/open_file.dart        openFileUrl (url_launcher: CV / PDF attachments)
-widgets/common.dart         StatusChip, Pill, GradientHeroCard, AnimatedCounter, StatCard/StatGrid, ProgressRing/Bar,
+widgets/common.dart         StatusChip, Pill, HeaderCard, IconBadge, AnimatedCounter, StatCard/StatGrid, NeedsAttention/CountBadge, LinkList, ProgressRing/Bar,
                             EmptyState, ErrorState, FutureView, InfoRow, SectionHeader, FormSection, AppField, PasswordField,
                             LoadingButton, FilterBar, SearchField, NoticeCard, PendingBanner, SheetHeader, showAppSheet, PickerField, showSuccess
 widgets/pressable.dart      Bouncy (press effect) + .staggered(i) list entrance
@@ -104,7 +104,7 @@ widgets/approval_widgets.dart  askNote dialog, ApprovalTile, MyApprovalsCard (GE
 screens/placements/         placement_detail_screen (shared: coordinator + company)
 screens/splash_screen.dart
 screens/auth/               login (role selector + test-account chips + Server link), register_student / register_company (steppers)
-screens/common/             notifications, posts_screen (PostsScreen feed, PostFormScreen, PostDetailScreen), profile, edit_profile, change_password, settings, server_settings, about
+screens/common/             notifications (+ notification_target: tap → the related screen), posts_screen (PostsScreen feed, PostFormScreen, PostDetailScreen), profile, edit_profile, change_password, settings, server_settings, about
 screens/profiles/           student_profile_screen (company: own applicants, coordinator), company_profile_screen (company page + open internships),
                             coordinator_profile_screen (public coordinator profile: badge, bio, followers, Follow, posts)
 screens/student/            student_shell, home_tab, explore_tab, category_screen, internship_detail_screen, apply_sheet,
@@ -131,15 +131,21 @@ screens/coordinator/        coordinator_shell (+ drawer: Students, Companies, Ca
 Mock data resets every time the app restarts. Tests: `mobile_app/test/widget_test.dart` (business rules), `mobile_app/test/ui_smoke_test.dart` (every screen at 360 px, text ×1.3, light/dark).
 
 ## Design rules (SPEC section 6)
-- Brand (UI chrome): **Primary #1565C0**, **Secondary #F59E0B**; neutrals for backgrounds/text. Error red only for errors & destructive actions.
-- **Category palette** (only for category icons, chips, card accents, charts): IT #6366F1, Finance #10B981, Health #EC4899,
-  Engineering #F97316, Telecom #0EA5E9, NGO #8B5CF6, Media #F43F5E, Education #14B8A6 (`CategoryPalette`, colour comes from `categories.color`).
-- Light / Dark / System (saved). Dark: background #0B1220, surface #151E2E. Font: **Poppins** (google_fonts).
-- Radius: cards 20, inputs/buttons 14, chips pill. Soft shadows, glassy gradient hero cards (`GradientHeroCard`).
+- **ONE calm colour system, all in `lib/theme/app_theme.dart`** (`AppColors`, `AppTokens` via `context.tokens` = header / success / pending / error, `AppSpace` 8/12/16/24).
+  **Primary** blue #2563EB (dark mode #60A5FA) ONLY for main buttons, active tab/nav, links, stat-card icons, the top header.
+  **Accent** amber #F59E0B ONLY for "needs attention" (pending, interview, pinned, unread badges, action counts).
+  Status chips: success #16A34A, error #DC2626, pending = amber. Neutrals: light #F8FAFC / #FFFFFF / border #E2E8F0 / text #0F172A / #64748B;
+  dark #0B1220 / card #111A2E / border #1E293B / text #F1F5F9 / #94A3B8. Font: **Poppins** (google_fonts). Light / Dark / System (saved).
+- **Plain cards** (card colour + 1 px border + radius 16; soft shadow light only). NO gradients, coloured card backgrounds or decorative circles.
+  Only the top header (`HeaderCard`, drawer / login / splash header) is solid blue. Radius: inputs/buttons 12, chips pill.
+- **Category palette** (`CategoryPalette`, from `categories.color`) ONLY on the small category icon (`CategoryIconBox`: tinted icon on a 12 % background).
+- Dashboards (all roles): `HeaderCard` → `NeedsAttention` (amber counts > 0, else "All caught up") → `StatGrid` of small `StatCard`s → `LinkList` "Manage".
 - Motion: Hero card→detail, fade/slide page transitions, staggered lists (`.staggered(i)`), animated counters & rings, shimmer, `Bouncy` press.
-- Status chips always have an icon: primary = selected/approved/verified/completed/ongoing/open; secondary = pending/submitted/
-  shortlisted/interview/needs_revision/pending_approval; neutral outline = withdrawn/closed; error outline = rejected/blocked/terminated.
-- No hardcoded colours in screens (use `colorScheme`, `AppColors`, category colours); white on gradients/category colours is OK.
+- Status chips always have an icon: success = selected/approved/verified/completed/ongoing/open; pending (amber) = pending/submitted/
+  shortlisted/interview/needs_revision/pending_approval; neutral outline = withdrawn/closed/expired; error = rejected/blocked/terminated.
+- No hardcoded colours in screens (no hex, no `Colors.*` except `transparent`): use `colorScheme`, `context.tokens`, `AppColors`.
+- **Notifications open what they are about** (`screens/common/notification_target.dart`, SPEC §4 "Notification targets"); every notify call (PHP + mock) passes `ref_id`.
+- **Time zone:** Africa/Mogadishu (+03:00) everywhere — PHP, PDO session, XAMPP my.ini `default-time-zone = '+03:00'`, SQL scripts `SET time_zone = '+03:00'`.
 - **Refresh pattern:** every data screen `with AutoRefresh`: `reloadData()` assigns the new future inside a block-body `setState(() { _future = f; })` (never `setState(() => _future = f)` — returns a Future, screen is not rebuilt); call `refresh()` for pull-to-refresh / retry / filters / after actions. Writes auto-refresh all open screens via `DataSync`.
 - Every list: pull-to-refresh, skeleton, EmptyState, ErrorState + retry. Every action: snackbar (`runAction`); destructive → `confirm(destructive: true)`.
 - No overflow at 360 px width; text scale clamped to 1.3 (nav labels 1.1). Use short `ShellTab.nav` labels.

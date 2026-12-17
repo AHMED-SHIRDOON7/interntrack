@@ -6,16 +6,17 @@ import 'package:printing/printing.dart';
 
 import '../config.dart';
 import 'ui.dart';
+import '../theme/app_theme.dart';
 
 /// Coordinator report (GET /reports/summary) as an A4 PDF: totals, placements by
 /// status / category / company and the 6-month trend, with simple bar visuals.
 class ReportPdf {
   ReportPdf._();
 
-  static const _primary = PdfColor.fromInt(0xFF1565C0);
-  static const _secondary = PdfColor.fromInt(0xFFF59E0B);
-  static const _grey = PdfColor.fromInt(0xFF64748B);
-  static const _light = PdfColor.fromInt(0xFFE2E8F0);
+  static final _primary = PdfColor.fromInt(AppColors.primary.toARGB32());
+  static final _secondary = PdfColor.fromInt(AppColors.accent.toARGB32());
+  static final _grey = PdfColor.fromInt(AppColors.lightTextSecondary.toARGB32());
+  static final _light = PdfColor.fromInt(AppColors.lightBorder.toARGB32());
 
   static String fileName() => 'InternTrack_Report_${apiDate(DateTime.now())}.pdf';
 
@@ -35,7 +36,7 @@ class ReportPdf {
 
     pw.Widget heading(String t) => pw.Padding(
           padding: const pw.EdgeInsets.only(top: 16, bottom: 6),
-          child: pw.Text(t, style: const pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: _primary)),
+          child: pw.Text(t, style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: _primary)),
         );
 
     pw.Widget barTable(List<(String, num, PdfColor)> rows, {String unit = ''}) {
@@ -77,8 +78,8 @@ class ReportPdf {
           padding: const pw.EdgeInsets.all(10),
           decoration: pw.BoxDecoration(border: pw.Border.all(color: _light), borderRadius: pw.BorderRadius.circular(8)),
           child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Text('${v ?? 0}', style: const pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold, color: _primary)),
-            pw.Text(label, style: const pw.TextStyle(fontSize: 9, color: _grey)),
+            pw.Text('${v ?? 0}', style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold, color: _primary)),
+            pw.Text(label, style: pw.TextStyle(fontSize: 9, color: _grey)),
           ]),
         );
 
@@ -88,23 +89,23 @@ class ReportPdf {
         margin: const pw.EdgeInsets.all(32),
         header: (ctx) => pw.Container(
           padding: const pw.EdgeInsets.only(bottom: 8),
-          decoration: const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(color: _secondary, width: 2))),
+          decoration: pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(color: _secondary, width: 2))),
           child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
             pw.Text('${AppConfig.appName} · ${AppConfig.agencyName}',
-                style: const pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: _primary)),
+                style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: _primary)),
             pw.Text('Generated ${fmtDateTime(DateTime.now().toIso8601String())}',
-                style: const pw.TextStyle(fontSize: 9, color: _grey)),
+                style: pw.TextStyle(fontSize: 9, color: _grey)),
           ]),
         ),
         footer: (ctx) => pw.Align(
           alignment: pw.Alignment.centerRight,
-          child: pw.Text('Page ${ctx.pageNumber} of ${ctx.pagesCount}', style: const pw.TextStyle(fontSize: 9, color: _grey)),
+          child: pw.Text('Page ${ctx.pageNumber} of ${ctx.pagesCount}', style: pw.TextStyle(fontSize: 9, color: _grey)),
         ),
         build: (ctx) => [
           pw.SizedBox(height: 10),
           pw.Text('Internship Placement Report', style: const pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold)),
           pw.Text('Summary of students, companies, internships and placements',
-              style: const pw.TextStyle(fontSize: 11, color: _grey)),
+              style: pw.TextStyle(fontSize: 11, color: _grey)),
           heading('Totals'),
           pw.Wrap(spacing: 8, runSpacing: 8, children: [
             statBox('Students', totals['students']),
@@ -130,14 +131,14 @@ class ReportPdf {
               for (final m in monthly) ['${m['month']}', '${m['applications']}', '${m['placements']}']
             ],
             headerStyle: const pw.TextStyle(fontWeight: pw.FontWeight.bold, color: PdfColors.white, fontSize: 10),
-            headerDecoration: const pw.BoxDecoration(color: _primary),
+            headerDecoration: pw.BoxDecoration(color: _primary),
             cellStyle: const pw.TextStyle(fontSize: 10),
             cellAlignments: {0: pw.Alignment.centerLeft, 1: pw.Alignment.center, 2: pw.Alignment.center},
             border: pw.TableBorder.all(color: _light),
           ),
           pw.SizedBox(height: 18),
           pw.Text('Rejected placements are not counted in the category and company figures.',
-              style: const pw.TextStyle(fontSize: 9, color: _grey)),
+              style: pw.TextStyle(fontSize: 9, color: _grey)),
         ],
       ),
     );

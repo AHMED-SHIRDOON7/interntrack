@@ -15,17 +15,41 @@ import '../../services/data_sync.dart';
 class ApprovalsTab extends StatefulWidget {
   const ApprovalsTab({super.key});
 
+  /// Set to 'student' / 'company' / 'placement' (then switch to this tab) to open that list
+  /// with the "Pending" filter — used by the dashboard's "Needs attention" row.
+  static final focus = ValueNotifier<String?>(null);
+
   @override
   State<ApprovalsTab> createState() => _ApprovalsTabState();
 }
 
-class _ApprovalsTabState extends State<ApprovalsTab> with AutoRefresh {
+class _ApprovalsTabState extends State<ApprovalsTab> with AutoRefresh, SingleTickerProviderStateMixin {
   static const _types = ['student', 'company', 'placement'];
   static const _statuses = ['pending', 'approved', 'rejected', 'all'];
 
   final _search = TextEditingController();
   String _status = 'pending';
   late Future<List<Approval>> _future = _load();
+  late final TabController _tabs = TabController(length: _types.length, vsync: this);
+
+  @override
+  void initState() {
+    super.initState();
+    ApprovalsTab.focus.addListener(_applyFocus);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _applyFocus());
+  }
+
+  void _applyFocus() {
+    final t = ApprovalsTab.focus.value;
+    if (t == null || !mounted) return;
+    ApprovalsTab.focus.value = null;
+    final i = _types.indexOf(t);
+    if (i >= 0) _tabs.animateTo(i);
+    if (_status != 'pending') {
+      _status = 'pending';
+      refresh();
+    }
+  }
 
   Future<List<Approval>> _load() => Repo.approvals(status: _status == 'all' ? null : _status, q: _search.text.trim());
 
@@ -43,6 +67,8 @@ class _ApprovalsTabState extends State<ApprovalsTab> with AutoRefresh {
 
   @override
   void dispose() {
+    ApprovalsTab.focus.removeListener(_applyFocus);
+    _tabs.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -134,59 +160,58 @@ class _ApprovalsTabState extends State<ApprovalsTab> with AutoRefresh {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return DefaultTabController(
-      length: _types.length,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: SearchField(controller: _search, hint: 'Search name, email, note…', onSearch: refresh),
-          ),
-          FilterBar(
-            values: _statuses,
-            selected: _status,
-            labelOf: _statusLabel,
-            onSelected: (s) {
-              _status = s;
-              refresh();
-            },
-          ),
-          Expanded(
-            child: FutureView<List<Approval>>(
-              future: _future,
-              onRetry: refresh,
-              loading: const ListSkeleton(count: 4),
-              builder: (all) => Column(
-                children: [
-                  TabBar(
-                    isScrollable: true,
-                    tabAlignment: TabAlignment.start,
-                    tabs: [
-                      for (final t in _types)
-                        Tab(
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            Icon(entityTypeIcon(t), size: 18),
-                            const SizedBox(width: 6),
-                            Text(_tabLabel(t)),
-                            const SizedBox(width: 6),
-                            _CountBadge(all.where((a) => a.entityType == t).length,
-                                highlight: _status == 'pending' && all.any((a) => a.entityType == t)),
-                          ]),
-                        ),
-                    ],
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: SearchField(controller: _search, hint: 'Search name, email, note…', onSearch: refresh),
+        ),
+        FilterBar(
+          values: _statuses,
+          selected: _status,
+          labelOf: _statusLabel,
+          onSelected: (s) {
+            _status = s;
+            refresh();
+          },
+        ),
+        Expanded(
+          child: FutureView<List<Approval>>(
+            future: _future,
+            onRetry: refresh,
+            loading: const ListSkeleton(count: 4),
+            builder: (all) => Column(
+              children: [
+                TabBar(
+                  controller: _tabs,
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  tabs: [
+                    for (final t in _types)
+                      Tab(
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(entityTypeIcon(t), size: 18),
+                          const SizedBox(width: 6),
+                          Text(_tabLabel(t)),
+                          const SizedBox(width: 6),
+                          _CountBadge(all.where((a) => a.entityType == t).length,
+                              highlight: _status == 'pending' && all.any((a) => a.entityType == t)),
+                        ]),
+                      ),
+                  ],
+                ),
+                Divider(height: 1, color: cs.outlineVariant),
+                Expanded(
+                  child: TabBarView(
+                    controller: _tabs,
+                    children: [for (final t in _types) _list(all.where((a) => a.entityType == t).toList(), t)],
                   ),
-                  Divider(height: 1, color: cs.outlineVariant),
-                  Expanded(
-                    child: TabBarView(
-                      children: [for (final t in _types) _list(all.where((a) => a.entityType == t).toList(), t)],
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -341,9 +366,11 @@ class _ApprovalDetailSheetState extends State<_ApprovalDetailSheet> {
         if (snap.hasError) {
           return SizedBox(
             height: 320,
-            child: ErrorState(message: snap.error.toString(), onRetry: () => setState(() {
-                  _future = Repo.approval(widget.id);
-                })),
+            child: ErrorState(
+                message: snap.error.toString(),
+                onRetry: () => setState(() {
+                      _future = Repo.approval(widget.id);
+                    })),
           );
         }
         return _content(context, snap.data!);

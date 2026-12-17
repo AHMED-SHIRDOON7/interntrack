@@ -9,12 +9,14 @@ import '../../providers/auth_provider.dart';
 import '../../services/repository.dart';
 import '../../utils/ui.dart';
 import '../../widgets/app_shell.dart';
+import '../../theme/app_theme.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/common.dart';
 import '../../widgets/post_widgets.dart';
 import '../common/posts_screen.dart';
 import '../common/edit_profile_screen.dart';
 import 'category_screen.dart';
+import 'saved_screen.dart';
 import 'student_actions.dart';
 import 'student_shell.dart';
 import '../../services/data_sync.dart';
@@ -28,8 +30,8 @@ class _HomeData {
   _HomeData(this.dash, this.categories, this.featured, this.newest, this.latestPost);
 }
 
-/// Student Home: greeting, profile-completion card, latest-post banner,
-/// category grid, Featured carousel, Newest list.
+/// Student Home: solid blue header, search, "Needs attention" (interviews), small stat grid,
+/// placement card, profile-completion card, latest post, category grid, Featured carousel, Newest list.
 class StudentHomeTab extends StatefulWidget {
   const StudentHomeTab({super.key});
 
@@ -95,16 +97,48 @@ class _StudentHomeTabState extends State<StudentHomeTab> with AutoRefresh {
           final completion = (d.dash['profile_completion'] as num?)?.toInt() ?? 0;
           final placementStatus = d.dash['placement_status'] as String?;
           final progress = (d.dash['progress_percent'] as num?)?.toInt() ?? 0;
+          int n(String key) => (d.dash[key] as num?)?.toInt() ?? 0;
+          void go(int tab) => AppShell.of(context)?.goTo(tab);
           var k = 0;
           Widget s(Widget w) => w.staggered(k++);
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            padding: const EdgeInsets.fromLTRB(AppSpace.m, AppSpace.s, AppSpace.m, AppSpace.l),
             children: [
-              s(_Greeting(name: user.name)),
-              const SizedBox(height: 14),
+              s(HeaderCard(
+                subtitle: greeting(),
+                title: user.name,
+                lines: [
+                  placementStatus == 'ongoing'
+                      ? 'Internship progress: $progress%'
+                      : '${n('open_applications')} open applications · ${n('saved')} saved',
+                ],
+              )),
               if (user.isPending) s(PendingBanner(role: user.role, note: user.approvalStatus == 'rejected' ? user.approvalNote : null)),
-              s(_SearchLauncher(onTap: () => AppShell.of(context)?.goTo(StudentTabs.explore))),
-              const SizedBox(height: 14),
+              s(_SearchLauncher(onTap: () => go(StudentTabs.explore))),
+              const SizedBox(height: AppSpace.m),
+              s(NeedsAttention([
+                AttentionItem(n('interviews'), 'Interviews scheduled', Icons.event_available_outlined,
+                    onTap: () => go(StudentTabs.applications)),
+              ])),
+              s(StatGrid([
+                StatCard(
+                    label: 'Applications',
+                    value: n('applications'),
+                    icon: Icons.description_rounded,
+                    onTap: () => go(StudentTabs.applications)),
+                StatCard(
+                    label: 'Open applications',
+                    value: n('open_applications'),
+                    icon: Icons.hourglass_top_rounded,
+                    onTap: () => go(StudentTabs.applications)),
+                StatCard(
+                    label: 'Saved',
+                    value: n('saved'),
+                    icon: Icons.bookmark_rounded,
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SavedScreen()))),
+                StatCard(
+                    label: 'Interviews', value: n('interviews'), icon: Icons.event_available_rounded, onTap: () => go(StudentTabs.applications)),
+              ])),
               if (placementStatus != null)
                 s(_PlacementTeaser(
                   status: placementStatus,
@@ -117,18 +151,17 @@ class _StudentHomeTabState extends State<StudentHomeTab> with AutoRefresh {
                   d.latestPost!,
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PostsScreen())),
                 )),
-              s(const SectionHeader('Categories', icon: Icons.grid_view_rounded)),
+              s(const SectionHeader('Categories')),
               s(_CategoryGrid(
                 categories: d.categories,
                 onTap: (c) => Navigator.push(context, MaterialPageRoute(builder: (_) => CategoryScreen(category: c))),
               )),
               if (d.featured.isNotEmpty) ...[
-                s(const SectionHeader('Featured', icon: Icons.star_rounded)),
+                s(const SectionHeader('Featured')),
                 s(_FeaturedCarousel(items: d.featured, onTap: (i) => _open(i, 'featured'))),
               ],
               s(SectionHeader(
                 'Newest',
-                icon: Icons.fiber_new_rounded,
                 actionLabel: 'See all',
                 onAction: () => AppShell.of(context)?.goTo(StudentTabs.explore),
               )),
@@ -146,37 +179,6 @@ class _StudentHomeTabState extends State<StudentHomeTab> with AutoRefresh {
           );
         },
       ),
-    );
-  }
-}
-
-class _Greeting extends StatelessWidget {
-  final String name;
-  const _Greeting({required this.name});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final first = name.split(' ').first;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('${greeting()},', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 14)),
-        Row(
-          children: [
-            Flexible(
-              child: Text(first, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
-            ),
-            const SizedBox(width: 6),
-            Icon(Icons.waving_hand_rounded, color: cs.secondary, size: 24)
-                .animate(onPlay: (c) => c.repeat(count: 2))
-                .rotate(begin: -0.06, end: 0.08, duration: 300.ms, curve: Curves.easeInOut)
-                .then()
-                .rotate(begin: 0.08, end: -0.06, duration: 300.ms),
-          ],
-        ),
-        Text('What are you looking for today?', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
-      ],
     );
   }
 }
@@ -223,22 +225,40 @@ class _PlacementTeaser extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final ongoing = status == 'ongoing';
-    return GestureDetector(
-      onTap: onTap,
-      child: GradientHeroCard(
-        subtitle: ongoing ? 'Your ongoing internship' : 'Your placement',
-        title: ongoing ? 'Your progress: $progress%' : 'Awaiting coordinator approval',
-        lines: [ongoing ? 'Don\'t forget this week\'s report.' : 'You were selected! Approval is pending.'],
-        trailing: ongoing
-            ? ProgressRing(percent: progress, size: 64, stroke: 6, onGradient: true)
-            : const Icon(Icons.pending_actions_rounded, color: Colors.white, size: 40),
-        bottom: const Row(
-          children: [
-            Flexible(child: Text('Open My Internship', overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600))),
-            SizedBox(width: 4),
-            Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 18),
-          ],
+    return Card(
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.m),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                IconBadge(ongoing ? Icons.work_history_rounded : Icons.pending_actions_rounded, size: 40),
+                const SizedBox(width: AppSpace.s),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(ongoing ? 'Your internship' : 'Your placement',
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+                    Text(ongoing ? 'Don\'t forget this week\'s report.' : 'You were selected! Approval is pending.',
+                        style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5)),
+                  ]),
+                ),
+                if (!ongoing) const StatusChip('pending_approval', small: true),
+                Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
+              ]),
+              if (ongoing) ...[
+                const SizedBox(height: AppSpace.s),
+                Row(children: [
+                  Expanded(child: ProgressBar(progress)),
+                  const SizedBox(width: AppSpace.s),
+                  Text('$progress%', style: const TextStyle(fontWeight: FontWeight.w700)),
+                ]),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -260,7 +280,7 @@ class _CompletionCard extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                ProgressRing(percent: percent, size: 62, stroke: 6, color: cs.secondary),
+                ProgressRing(percent: percent, size: 56, stroke: 6, color: cs.secondary),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(

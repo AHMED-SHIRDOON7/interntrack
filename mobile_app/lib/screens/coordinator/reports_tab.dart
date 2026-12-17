@@ -90,7 +90,7 @@ class _ReportsTabState extends State<ReportsTab> with AutoRefresh {
               title: 'Placements by category',
               subtitle: 'Rejected placements are not counted',
               icon: Icons.category_rounded,
-              child: SimpleBarChart(items: charts.byCategory()),
+              child: SimpleBarChart(items: charts.byCategory(context)),
             ),
             ChartCard(
               title: 'Top companies',

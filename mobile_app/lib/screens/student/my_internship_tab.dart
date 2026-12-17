@@ -9,6 +9,7 @@ import '../../widgets/common.dart';
 import 'placement_view.dart';
 import 'student_shell.dart';
 import '../../services/data_sync.dart';
+import '../../theme/app_theme.dart';
 
 class _MyData {
   final Placement? current; // ongoing (with detail) or pending_approval
@@ -123,7 +124,7 @@ class _PastCard extends StatelessWidget {
                       const SizedBox(height: 6),
                       Wrap(spacing: 6, runSpacing: 6, children: [
                         StatusChip(p.status, small: true),
-                        if (p.hasCertificate) Pill('Certificate', icon: Icons.workspace_premium_rounded, color: cs.secondary),
+                        if (p.hasCertificate) Pill('Certificate', icon: Icons.workspace_premium_rounded, color: context.tokens.success),
                         if (p.overallScore != null) Pill('${p.overallScore!.toStringAsFixed(0)}%', icon: Icons.star_rounded),
                       ]),
                     ],
@@ -142,7 +143,10 @@ class _PastCard extends StatelessWidget {
 /// Full-screen view of one placement (used for previous placements).
 class StudentPlacementScreen extends StatefulWidget {
   final int id;
-  const StudentPlacementScreen({super.key, required this.id});
+
+  /// Opens the report of this week once the placement is loaded (from a notification).
+  final int? openWeek;
+  const StudentPlacementScreen({super.key, required this.id, this.openWeek});
 
   @override
   State<StudentPlacementScreen> createState() => _StudentPlacementScreenState();
@@ -150,6 +154,17 @@ class StudentPlacementScreen extends StatefulWidget {
 
 class _StudentPlacementScreenState extends State<StudentPlacementScreen> with AutoRefresh {
   late Future<Placement> _future = Repo.placement(widget.id);
+  bool _weekOpened = false;
+
+  void _openWeek(BuildContext context, Placement p) {
+    if (_weekOpened || widget.openWeek == null) return;
+    _weekOpened = true;
+    final r = p.reports.where((x) => x.weekNo == widget.openWeek).firstOrNull;
+    if (r == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) PlacementView(placement: p, onChanged: refresh).showReport(context, r);
+    });
+  }
 
   @override
   Future<void> reloadData() async {
@@ -165,17 +180,20 @@ class _StudentPlacementScreenState extends State<StudentPlacementScreen> with Au
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Internship')),
+      appBar: AppBar(title: const Text('My Internship')),
       body: RefreshIndicator(
         onRefresh: refresh,
         child: FutureView<Placement>(
           future: _future,
           onRetry: refresh,
           loading: const DetailSkeleton(),
-          builder: (p) => ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [PlacementView(placement: p, onChanged: refresh)],
-          ),
+          builder: (p) {
+            _openWeek(context, p);
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              children: [PlacementView(placement: p, onChanged: refresh)],
+            );
+          },
         ),
       ),
     );
