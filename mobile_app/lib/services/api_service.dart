@@ -66,11 +66,13 @@ class ApiService {
       ? _mock('GET', path, query: query)
       : _send(() => http.get(_uri(path, query), headers: _headers));
 
-  Future<dynamic> post(String path, [Map<String, dynamic>? body]) => _write(
+  /// [timeout]: default 20 s; longer for calls that wait on another server (e.g. /auth/forgot sends an e-mail).
+  Future<dynamic> post(String path, [Map<String, dynamic>? body, Duration? timeout]) => _write(
       path,
       () => AppConfig.useMockData
           ? _mock('POST', path, body: body)
-          : _send(() => http.post(_uri(path), headers: _headers, body: jsonEncode(body ?? {}))));
+          : _send(() => http.post(_uri(path), headers: _headers, body: jsonEncode(body ?? {})),
+              timeout: timeout ?? const Duration(seconds: 20)));
 
   Future<dynamic> put(String path, [Map<String, dynamic>? body]) => _write(
       path,

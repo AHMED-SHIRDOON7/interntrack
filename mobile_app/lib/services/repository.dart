@@ -35,8 +35,9 @@ class Repo {
 
   // ---------------- forgot password (6-digit e-mail code; no login token needed) ----------------
   /// POST /auth/forgot — always the same message, registered or not.
+  /// Waits up to 30 s: the server sends the e-mail (Gmail SMTP, 15 s timeouts) before it answers.
   static Future<String> forgotPassword(String email, String role) async =>
-      _msg(await _api.post('/auth/forgot', {'email': email, 'role': role}));
+      _msg(await _api.post('/auth/forgot', {'email': email, 'role': role}, const Duration(seconds: 30)));
 
   /// POST /auth/verify-code → the short-lived reset token (10 minutes, purpose "reset").
   static Future<String> verifyResetCode(String email, String role, String code) async =>

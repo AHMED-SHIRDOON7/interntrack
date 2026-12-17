@@ -62,7 +62,8 @@ function send_mail(string $to, string $toName, string $subject, string $html, st
         $mail->SMTPAuth = true;
         $mail->Username = $user;
         $mail->Password = $pass;
-        $mail->Timeout = 15;
+        $mail->Timeout = 15;                         // connect timeout (s)
+        $mail->getSMTPInstance()->Timelimit = 15;    // each SMTP reply (PHPMailer default: 300 s)
         $mail->CharSet = PHPMailer::CHARSET_UTF8;
 
         $mail->setFrom($user, (string) ($cfg['mail_from_name'] ?? 'InternTrack') ?: 'InternTrack');
