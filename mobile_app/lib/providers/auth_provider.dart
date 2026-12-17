@@ -15,10 +15,19 @@ class AuthProvider extends ChangeNotifier {
   bool get isLoggedIn => _user != null;
   bool get initializing => _initializing;
 
+  /// Message shown when the server rejects the saved token (JWT expired, tampered or account blocked).
+  static const sessionExpiredMessage = 'Session expired, please sign in again';
+
+  /// UI hook (set in main.dart): back to Login with a clean stack + snackbar.
+  void Function()? onSessionExpired;
+
   AuthProvider() {
+    // ApiService has already deleted the saved token when this runs.
     _api.onUnauthorized = () {
+      final hadSession = _user != null || _initializing; // also a saved token that expired while the app was closed
       _user = null;
       notifyListeners();
+      if (hadSession) onSessionExpired?.call();
     };
   }
 
@@ -72,6 +81,8 @@ class AuthProvider extends ChangeNotifier {
   Future<String> removeCover() => _apply(Repo.deleteCover());
   Future<String> uploadCv(String path) => _apply(Repo.uploadCv(path));
 
+  /// The server keeps no sessions (stateless JWT): logout = forget the saved token.
+  /// POST /auth/logout is still called (best effort) so the API contract stays the same.
   Future<void> logout() async {
     try {
       await Repo.logout();

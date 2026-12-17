@@ -48,7 +48,7 @@ class _Req {
 
   _Caller auth([List<String>? roles]) {
     final c = db._caller(token);
-    if (c == null) throw _HttpError(401, 'Please log in (token missing or expired)');
+    if (c == null) throw _HttpError(401, 'Session expired, please sign in again');
     if (roles != null && !roles.contains(c.type)) {
       throw _HttpError(403, 'You are not allowed to perform this action');
     }
@@ -104,7 +104,8 @@ class MockBackend {
   /// approvals: one row per approval request (student | company | placement).
   final List<Row> approvals = [];
 
-  /// api_tokens: token → (user_type, user_id)
+  /// Issued login tokens: token → (user_type, user_id). In-memory stand-in for the
+  /// real API's stateless JWT (the server stores nothing).
   final Map<String, (String, int)> _tokens = {};
   int _tokenSeq = 0;
 

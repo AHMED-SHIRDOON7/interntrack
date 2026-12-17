@@ -238,20 +238,6 @@ ALTER TABLE announcements
 ALTER TABLE approvals
   ADD CONSTRAINT fk_approval_reviewer FOREIGN KEY (reviewed_by) REFERENCES coordinators(id) ON DELETE SET NULL;
 
--- ---------------------------------------------------------------
--- 14. API TOKENS (login sessions)
--- ---------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS api_tokens (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  user_type ENUM('student','company','coordinator') NOT NULL,
-  user_id INT NOT NULL,
-  token CHAR(64) NOT NULL,
-  expires_at DATETIME NOT NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY uq_token (token),
-  INDEX idx_token_user (user_type, user_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 -- =====================================================================
 --  SEED DATA
 --  alta@gmail.com / 123          -> exists as Coordinator, Student AND Company

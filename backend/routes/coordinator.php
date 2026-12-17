@@ -30,7 +30,7 @@ function people_query(string $table, array $search, array $statuses): array
 
 /**
  * verified/approved or blocked. Verifying a pending account resolves its approval request;
- * blocking logs the account out everywhere. Unblocking = verify/approve again.
+ * blocking logs the account out everywhere (auth() rejects blocked accounts on every request). Unblocking = verify/approve again.
  */
 function set_account_status(string $type, int $id, string $st, array $caller): array
 {
@@ -44,7 +44,6 @@ function set_account_status(string $type, int $id, string $st, array $caller): a
         if ($acc['status'] === $st) fail(409, ($student ? 'Student' : 'Company') . " is already $st");
         $wasPending = $acc['status'] === 'pending';
         db_query('UPDATE ' . role_table($type) . ' SET status = ?, updated_at = NOW() WHERE id = ?', [$st, $id]);
-        if ($st === 'blocked') revoke_tokens($type, $id);
         if ($st === $ok && $wasPending) record_decision($type, $id, 'approved', null, $caller['id']);
         if ($st === $ok) {
             $wasBlocked = $acc['status'] === 'blocked';

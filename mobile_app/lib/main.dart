@@ -21,7 +21,15 @@ Future<void> main() async {
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => AuthProvider()..init()),
+        ChangeNotifierProvider(
+          create: (_) => AuthProvider()
+            ..onSessionExpired = () {
+              // any 401: token already cleared → close every open screen, RootGate shows Login
+              rootNavigatorKey.currentState?.popUntil((r) => r.isFirst);
+              showMsg(null, AuthProvider.sessionExpiredMessage, error: true);
+            }
+            ..init(),
+        ),
         ChangeNotifierProvider(create: (_) => ThemeProvider(themeMode)),
       ],
       child: const InternTrackApp(),
@@ -43,6 +51,7 @@ class InternTrackApp extends StatelessWidget {
       themeMode: mode,
       themeAnimationDuration: const Duration(milliseconds: 350),
       scaffoldMessengerKey: rootMessengerKey,
+      navigatorKey: rootNavigatorKey,
       // keep layouts safe with very large system fonts
       builder: (context, child) => MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: child!),
       home: const AppEntry(),

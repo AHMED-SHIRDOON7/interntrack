@@ -12,6 +12,9 @@ export 'validators.dart';
 /// triggered it was popped (e.g. after logout).
 final rootMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
+/// Root navigator: lets the app return to Login from anywhere (e.g. when the session expires).
+final rootNavigatorKey = GlobalKey<NavigatorState>();
+
 // =============================================================
 //  STATUS  →  tone (brand colours) + icon + Somali label
 // =============================================================

@@ -18,6 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 date_default_timezone_set('Africa/Mogadishu');   // same zone as the MySQL session (core/Database.php)
 
 require_once __DIR__ . '/core/helpers.php';
+require_once __DIR__ . '/core/jwt.php';         // stateless login tokens (HS256)
 require_once __DIR__ . '/core/Database.php';
 require_once __DIR__ . '/core/Router.php';
 require_once __DIR__ . '/core/builders.php';    // JSON builders (same keys as the mock backend)

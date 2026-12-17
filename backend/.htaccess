@@ -4,3 +4,8 @@ RewriteRule .* - [E=HTTP_AUTHORIZATION:%1]
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^(.*)$ index.php/$1 [QSA,L]
+
+# Local secrets (JWT key) are never served over HTTP
+<FilesMatch "^config\.local.*\.php$">
+    Require all denied
+</FilesMatch>

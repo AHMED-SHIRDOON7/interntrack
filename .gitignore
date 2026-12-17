@@ -38,6 +38,7 @@ Thumbs.db
 .claude/settings.local.json
 .env
 .env.*
+backend/config.local.php
 
 # ---------- Backend uploads: keep the folders, never the user files ----------
 backend/uploads/**

@@ -8,6 +8,7 @@ B=${API:-http://localhost/internship_api/index.php}
 PHP=/c/xampp/php/php.exe
 MYSQL="/c/xampp/mysql/bin/mysql.exe -uroot internship_db -N -B"
 UPLOADS=/c/xampp/htdocs/internship_api/uploads
+SECRET_FILE=$(cygpath -w /c/xampp/htdocs/internship_api/config.local.php)
 WORK=$(mktemp -d); WIN=$(cygpath -w "$WORK")
 PASS=0; FAIL=0
 
@@ -33,7 +34,7 @@ reach() { local c; c=$(curl.exe -s -o /dev/null -w '%{http_code}' "$1"); check "
 login() { call POST /auth/login "" "{\"email\":\"$1\",\"password\":\"$2\",\"role\":\"$3\"}"; expect 200 "login $3 $1"; TOKEN=$(j data.token); }
 
 # ---------- snapshot (for cleanup) ----------
-TABLES="api_tokens notifications approvals progress_reports evaluations placements saved_internships applications internships announcements categories students companies"
+TABLES="notifications approvals progress_reports evaluations placements saved_internships applications internships announcements categories students companies"
 declare -A START
 for t in $TABLES; do START[$t]=$($MYSQL -e "SELECT COALESCE(MAX(id),0)+1 FROM $t"); done
 SEED_STU=$($MYSQL -e "SELECT CONCAT_WS('|',IFNULL(photo,''),IFNULL(cover_photo,''),IFNULL(cv_file,'')) FROM students WHERE id=1")
@@ -110,7 +111,33 @@ call GET /auth/me "$NC"; check "company now" "$(j data.status)" approved
 up /profile/photo "$NS" img.png; expect 200 "new student photo"
 up /profile/cover "$NC" img.png; expect 200 "new company cover"
 
-echo "== 12. Dashboards + reports"
+echo "== 12. JWT security (stateless: no token table, every bad token → 401)"
+SE="Session expired, please sign in again"
+check "api_tokens table gone" "$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='internship_db' AND table_name='api_tokens'")" 0
+check "JWT has 3 parts" "$(printf '%s' "$S" | awk -F. '{print NF}')" 3
+check "JWT payload sub/role" "$($PHP -r '$p=json_decode(base64_decode(strtr(explode(".",$argv[1])[1],"-_","+/")),true); echo $p["role"].":".$p["sub"].":".(($p["exp"]-$p["iat"])/86400);' "$S")" "student:1:7"
+call GET /auth/me ""; expect 401 "no token"
+call GET /auth/me "garbage.token.value"; expect 401 "garbage token"; check "401 message" "$(j message)" "$SE"
+# tampered: change the role in the payload, keep the old signature (role escalation attempt)
+TAMP=$($PHP -r '[$h,$b,$s]=explode(".",$argv[1]); $p=json_decode(base64_decode(strtr($b,"-_","+/")),true); $p["role"]="coordinator"; echo $h.".".rtrim(strtr(base64_encode(json_encode($p)),"+/","-_"),"=").".".$s;' "$S")
+call GET /dashboard "$TAMP"; expect 401 "tampered payload (role → coordinator)"; check "401 message" "$(j message)" "$SE"
+BADSIG=$($PHP -r '$t=$argv[1]; $c=$t[strlen($t)-2]; $t[strlen($t)-2]=$c==="A"?"B":"A"; echo $t;' "$S")   # one character of the signature changed
+call GET /auth/me "$BADSIG"; expect 401 "tampered signature"
+NONE=$($PHP -r '[$h,$b]=explode(".",$argv[1]); echo rtrim(strtr(base64_encode("{\"alg\":\"none\",\"typ\":\"JWT\"}"),"+/","-_"),"=").".".$b.".";' "$S")
+call GET /auth/me "$NONE"; expect 401 "alg none"
+# expired: correctly signed with the real secret, exp 1 hour ago
+EXP=$($PHP -r '$k=(require $argv[1])["jwt_secret"]; $e=fn($x)=>rtrim(strtr(base64_encode($x),"+/","-_"),"="); $h=$e(json_encode(["alg"=>"HS256","typ"=>"JWT"])); $b=$e(json_encode(["sub"=>1,"role"=>"student","iat"=>time()-90000,"exp"=>time()-3600])); echo "$h.$b.".$e(hash_hmac("sha256","$h.$b",$k,true));' "$SECRET_FILE")
+call GET /auth/me "$EXP"; expect 401 "expired token (valid signature)"; check "401 message" "$(j message)" "$SE"
+VALID=$($PHP -r '$k=(require $argv[1])["jwt_secret"]; $e=fn($x)=>rtrim(strtr(base64_encode($x),"+/","-_"),"="); $h=$e(json_encode(["alg"=>"HS256","typ"=>"JWT"])); $b=$e(json_encode(["sub"=>1,"role"=>"student","iat"=>time(),"exp"=>time()+600])); echo "$h.$b.".$e(hash_hmac("sha256","$h.$b",$k,true));' "$SECRET_FILE")
+call GET /auth/me "$VALID"; expect 200 "same token shape signed with the secret is accepted"
+# blocked user: token stays valid on paper, but the account check rejects it
+call GET /auth/me "$NS"; expect 200 "new student token works"
+call PUT /coordinator/students/$NSID/status "$K" '{"status":"blocked"}'; expect 200 "block new student"
+call GET /auth/me "$NS"; expect 401 "blocked user token"; check "401 message" "$(j message)" "$SE"
+call POST /auth/login "" '{"email":"wf.student@test.so","password":"secret123","role":"student"}'; expect 403 "blocked user cannot log in"
+call POST /auth/logout "$C"; expect 200 "logout (nothing stored server-side)"
+
+echo "== 13. Dashboards + reports"
 call GET /dashboard "$C"; expect 200 "company dashboard"
 call GET /dashboard "$K"; expect 200 "coordinator dashboard"
 call GET /reports/summary "$K"; expect 200 "reports summary"; check "certificates" "$(j data.totals.certificates)" 1
@@ -124,6 +151,6 @@ IFS='|' read -r a b <<< "$SEED_K";   $MYSQL -e "UPDATE coordinators SET photo=NU
 find "$UPLOADS" -type f ! -name .htaccess | sort > "$WORK/files_after.txt"
 comm -13 "$WORK/files_before.txt" "$WORK/files_after.txt" | while read -r f; do rm -f "$f"; done
 rm -rf "$WORK"
-echo "Rows left: $($MYSQL -e "SELECT CONCAT('students=',(SELECT COUNT(*) FROM students),' companies=',(SELECT COUNT(*) FROM companies),' internships=',(SELECT COUNT(*) FROM internships),' placements=',(SELECT COUNT(*) FROM placements),' tokens=',(SELECT COUNT(*) FROM api_tokens))")"
+echo "Rows left: $($MYSQL -e "SELECT CONCAT('students=',(SELECT COUNT(*) FROM students),' companies=',(SELECT COUNT(*) FROM companies),' internships=',(SELECT COUNT(*) FROM internships),' placements=',(SELECT COUNT(*) FROM placements))")"
 echo; echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]

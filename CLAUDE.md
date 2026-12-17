@@ -4,7 +4,7 @@ Graduation project: **"Design and Implementation of Mobile App Internship Placem
 Stack: **Flutter** (`mobile_app/`) · **PHP REST API** (`backend/`) · **MySQL** (`database/`). App name: **InternTrack**.
 One Git repository: https://github.com/AHMED-SHIRDOON7/interntrack (**public** — never commit secrets, uploaded user files or personal settings).
 
-> **`docs/SPEC.md` is the single source of truth** (roles, modules, 14 tables, business rules, API, design, screens, seed data).
+> **`docs/SPEC.md` is the single source of truth** (roles, modules, 13 tables, business rules, API, design, screens, seed data).
 > **`docs/PROGRESS.md`** = stage checklist + automated workflow test + manual test checklist.
 > It replaced the old 4-role design: there is **no supervisor and no admin role** any more.
 
@@ -14,8 +14,8 @@ One Git repository: https://github.com/AHMED-SHIRDOON7/interntrack (**public** �
 ├── mobile_app/                Flutter app (run every flutter command from here)
 │   ├── lib/  test/  android/
 │   └── tools/api_workflow_test.sh
-├── backend/                   PHP REST API (index.php, .htaccess, config/, core/, routes/, uploads/)
-├── database/                  internship_db_backup.sql = full current DB (schema + seed) · 01_… / 02_full_schema.sql · internship_db.sql (OLD v1)
+├── backend/                   PHP REST API (index.php, .htaccess, config/, core/, routes/, uploads/, config.local.example.php)
+├── database/                  internship_db_backup.sql = full current DB (schema + seed) · 01_… / 02_full_schema.sql · 03_remove_api_tokens.sql · internship_db.sql (OLD v1)
 ├── docs/                      SPEC.md, PROGRESS.md
 ├── README.md                  setup on a new PC
 └── CLAUDE.md                  this file (mobile_app/CLAUDE.md only points here)
@@ -23,12 +23,17 @@ One Git repository: https://github.com/AHMED-SHIRDOON7/interntrack (**public** �
 **Backend served through a junction:** Apache (XAMPP) serves `C:\xampp\htdocs\internship_api`, a directory junction
 to `C:\Users\HP\InternTrack\backend` (`mklink /J C:\xampp\htdocs\internship_api C:\Users\HP\InternTrack\backend`).
 Edit the files in `backend/`; the URL is `http://<host>/internship_api/index.php`.
-Current PC: database `internship_db` is imported (14 tables) and `http://localhost/internship_api/index.php/health`
+Current PC: database `internship_db` is imported (13 tables, `api_tokens` dropped) and `http://localhost/internship_api/index.php/health`
 returns `"database":"OK"`.
 
 - **UI language: English only. Reply to the developer in Somali.** (SPEC section 6: every visible text — labels, buttons, validation, snackbars, dialogs, notifications, mock data, API messages, certificate PDF — is clear professional English; keep Somali person, company and city names.)
 - Frontend: `mobile_app/`
-- Backend: `backend/` (served as `C:\xampp\htdocs\internship_api`) — **only touch the PHP backend when the user asks.** Every SPEC §5 endpoint is implemented (PHP 8.0, MariaDB `internship_db`, all 14 tables; full DB in `database/internship_db_backup.sql`, schema also in `database/02_full_schema.sql`): `backend/core/helpers.php` (auth via api_tokens + 3 roles, `store_upload`, `media_url`/`add_urls`, `notify` with ref_id, invalid JSON → 422), `backend/core/builders.php` (= same JSON keys as the mock), `backend/core/approvals.php`, `db_tx`; `backend/routes/` auth, uploads, dashboard, categories, internships, applications, progress, placements, approvals, announcements, coordinator, health. DB settings: `backend/config/config.php` (env vars `DB_HOST/DB_PORT/DB_NAME/DB_USER/DB_PASS`, XAMPP defaults root / empty password — never commit a real password). The old v1 routes (`legacy_v1/`) were not loaded and are not in the repo. `database/internship_db.sql` is the OLD v1 dump (contains DROP DATABASE) — never import it.
+- Backend: `backend/` (served as `C:\xampp\htdocs\internship_api`) — **only touch the PHP backend when the user asks.** Every SPEC §5 endpoint is implemented (PHP 8.0, MariaDB `internship_db`, all 13 tables; full DB in `database/internship_db_backup.sql`, schema also in `database/02_full_schema.sql`): `backend/core/jwt.php` (HS256 JWT, plain PHP), `backend/core/helpers.php` (stateless JWT auth + 3 roles, `store_upload`, `media_url`/`add_urls`, `notify` with ref_id, invalid JSON → 422), `backend/core/builders.php` (= same JSON keys as the mock), `backend/core/approvals.php`, `db_tx`; `backend/routes/` auth, uploads, dashboard, categories, internships, applications, progress, placements, approvals, announcements, coordinator, health. DB settings: `backend/config/config.php` (env vars `DB_HOST/DB_PORT/DB_NAME/DB_USER/DB_PASS`, XAMPP defaults root / empty password — never commit a real password).
+  **Auth = stateless JWT** (no token table): payload `{sub, role, iat, exp}`, 7 days (`token_days`); secret `jwt_secret` in
+  `backend/config.local.php` (git-ignored, auto-created on first request, template `config.local.example.php` — never commit it);
+  every request reloads the account → blocked/deleted/bad/expired token = 401 "Session expired, please sign in again".
+  App: any 401 → token cleared, screens closed, snackbar, Login (`AuthProvider.onSessionExpired`, wired in `main.dart`, `rootNavigatorKey`).
+  The old v1 routes (`legacy_v1/`) were not loaded and are not in the repo. `database/internship_db.sql` is the OLD v1 dump (contains DROP DATABASE) — never import it.
 - Uploads: `backend/uploads/{avatars,covers,logos,cv,internships,announcements,reports}/` (random file names, images jpg/png/webp ≤ 5 MB, PDF ≤ 10 MB, old file deleted on replace; `uploads/.htaccess` blocks scripts). Git keeps only `.htaccess` and each folder's `.gitkeep` — uploaded files are ignored. DB stores `uploads/...` paths; responses add full URLs in `*_url` keys built from the request host.
 - **Real API is the default.** Server URL is a runtime setting (`mobile_app/lib/services/server_config.dart`, shared_preferences keys `server_url`, `use_mock_data`; default `AppConfig.defaultBaseUrl` in `mobile_app/lib/config.dart`, currently `http://192.168.10.115/internship_api/index.php`): Settings → Server URL (also a link on Login) with **Test connection** (GET /health) and a **Demo mode** switch (in-memory mock). Tests set `use_mock_data: true`.
 - API workflow test (from the repo root, Git Bash): `bash mobile_app/tools/api_workflow_test.sh` (curl against the real DB, cleans up after itself; uses `C:\xampp\htdocs\internship_api\uploads` = the junction).

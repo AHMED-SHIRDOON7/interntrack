@@ -30,6 +30,22 @@ void main() {
     login('pending.student@internship.so', 'student');
   });
 
+  test('401 = session expired: missing / unknown token, blocked user; logout keeps working', () {
+    const msg = 'Session expired, please sign in again';
+    final bad = call('GET', '/auth/me', 'not-a-real-token');
+    expect(bad.statusCode, 401);
+    expect(bad.body['message'], msg);
+    final s = login('student2@internship.so', 'student');
+    expect(call('GET', '/auth/me', s).statusCode, 200);
+    final k = login('coordinator@agency.so', 'coordinator', 'admin123');
+    final id = call('GET', '/auth/me', s).body['data']['id'];
+    expect(call('PUT', '/coordinator/students/$id/status', k, {'status': 'blocked'}).body['success'], true);
+    final blocked = call('GET', '/auth/me', s);
+    expect(blocked.statusCode, 401);
+    expect(blocked.body['message'], msg);
+    expect(call('POST', '/auth/logout', null).body['success'], true);
+  });
+
   test('public internship list: open + not expired, joins', () {
     final s = login('student@internship.so', 'student');
     final list = (call('GET', '/internships', s).body['data'] as List).cast<Map>();

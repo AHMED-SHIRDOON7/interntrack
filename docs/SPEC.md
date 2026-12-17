@@ -35,9 +35,9 @@ This file is the single source of truth. Frontend is built first on MOCK DATA, t
 11. **Notifications & Announcements** – automatic notifications for every event; coordinator posts announcements to all / students / companies.
 12. **Reports & Dashboard** – per-role dashboards; coordinator reports with charts (placements per category, per company, status distribution, monthly trend) and PDF export.
 
-## 3. Database (13 tables + api_tokens)
+## 3. Database (13 tables)
 
-Database name: `internship_db`. **ALL tables now exist in MySQL** (15 Dec 2026): run order `database/01_approvals_placements_announcements.sql` then `database/02_full_schema.sql` (14 tables, 15 foreign keys, seed). `database/02_core_tables.sql` is SUPERSEDED – do not run it.
+Database name: `internship_db`. **ALL tables now exist in MySQL** (15 Dec 2026): run order `database/01_approvals_placements_announcements.sql` then `database/02_full_schema.sql` (13 tables, 15 foreign keys, seed). An older database that still has `api_tokens`: run `database/03_remove_api_tokens.sql` (17 Dec 2026, login switched to JWT — no token table). `database/02_core_tables.sql` is SUPERSEDED – do not run it.
 
 **Photos (every actor has a profile picture AND a Facebook-style cover photo):** `coordinators.photo, cover_photo` · `students.photo, cover_photo` · `companies.logo, cover_photo`. Extra columns: students `date_of_birth, address`; internships `cover_image`; applications `attach_cv`; progress_reports `attachment`; announcements `image`; notifications `ref_id`; most tables `updated_at`. Files are stored on the server under `uploads/{avatars|covers|logos|cv|internships|announcements|reports}/` and the DB keeps the relative path; API responses return a full URL in `*_url` keys (e.g. `photo_url`, `cover_photo_url`).
 
@@ -58,7 +58,8 @@ All tables have `id INT PK AUTO_INCREMENT` and `created_at TIMESTAMP` unless not
 11. **notifications**: user_type(student|company|coordinator), user_id, title, message, type(application|placement|progress|evaluation|account|announcement), is_read
 12. **announcements**: coordinator_id FK, title, body, audience(all|students|companies)
 13. **approvals**: entity_type(student|company|placement), entity_id, status(pending|approved|rejected), note, reviewed_by (coordinators.id), reviewed_at, updated_at – one row per approval request; it is the audit trail behind the student/company/placement status fields. announcements also has `is_pinned` and `updated_at`; placements also has `updated_at`.
-14. *(technical)* **api_tokens**: user_type, user_id, token, expires_at
+
+*No session/token table:* login tokens are stateless JWTs (section 5 "Authentication"); the former `api_tokens` table was dropped.
 
 ## 4. Business rules
 
@@ -74,6 +75,13 @@ All tables have `id INT PK AUTO_INCREMENT` and `created_at TIMESTAMP` unless not
 ## 5. API (mock and PHP must match exactly)
 
 Response shape always: `{ "success": bool, "message": string, "data": any }`. Auth: `Authorization: Bearer <token>`.
+
+**Authentication (JWT, stateless — nothing stored in the database)**
+- The token returned by login / register is a **JWT signed with HS256** (plain PHP, `backend/core/jwt.php`): payload `{ sub: user id, role: "student"|"company"|"coordinator", iat, exp }`, valid **7 days** (`config.php` `token_days`).
+- Secret key: `backend/config.local.php` (`jwt_secret`, git-ignored; template `backend/config.local.example.php`). If the file is missing the API creates it with a random 128-hex-character secret on the first request (or stops with a clear setup message if it cannot write it). Changing the secret signs everybody out.
+- Every protected request: verify signature (only `alg: HS256`), `exp`, then load the account from `students` / `companies` / `coordinators` by `sub` → must exist and not be `blocked`. Missing, malformed, tampered or expired token, or a deleted / blocked account → **401** `"Session expired, please sign in again"`. Wrong role for the endpoint → 403.
+- POST `/auth/logout` just returns success (nothing to delete server-side); the app forgets the token. On any 401 the app clears the saved token, shows "Session expired, please sign in again" and returns to Login.
+- Consequence of stateless tokens: blocking takes effect on the next request (the account check), but a password change does not sign out other devices — their tokens stay valid until `exp` (max 7 days).
 A JSON body that cannot be parsed → 422 "Invalid JSON body …".
 
 **Server**

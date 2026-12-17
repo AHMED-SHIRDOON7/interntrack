@@ -3,7 +3,7 @@
 Resume from the first unticked item. Source of truth: `docs/SPEC.md`.
 
 ## Stage 1 – PHP backend (`backend/`, served as `C:\xampp\htdocs\internship_api`)
-- [x] core: media URLs (`*_url`), uploads helper, notify(ref_id), token revoke
+- [x] core: media URLs (`*_url`), uploads helper, notify(ref_id), JWT auth (no token table — see Stage 8)
 - [x] uploads/ folders + `.htaccess` (no PHP execution)
 - [x] routes/auth.php – login, register student/company, logout, me, PUT /profile, PUT /profile/password
 - [x] routes/uploads.php – photo, cover (POST/DELETE), CV, internship cover, announcement image, report attachment
@@ -77,6 +77,15 @@ Resume from the first unticked item. Source of truth: `docs/SPEC.md`.
       (category icon, title, company + logo, location, deadline) stays visible. Explore / Category / Saved cards already
       use `StatusChip`. Test: `ui_smoke_test` "applied internship" (360 px, text ×1.3, light + dark).
 
+## Stage 8 – Stateless JWT login, `api_tokens` removed (17 Dec 2026)
+- [x] `backend/core/jwt.php`: HS256 JWT in plain PHP (hash_hmac sha256 + base64url, `hash_equals`, only `alg` HS256, `exp` checked); payload `{sub, role, iat, exp}`, 7 days
+- [x] `auth()` (core/helpers.php) verifies the token, reloads the account from its role table, blocked / deleted / bad token → 401 "Session expired, please sign in again"; login / register return the JWT in the same `token` field; logout just returns success
+- [x] secret in `backend/config.local.php` (git-ignored, denied by `.htaccess`, auto-generated on first request); `backend/config.local.example.php` committed
+- [x] `database/03_remove_api_tokens.sql` run on the local DB (13 tables); `api_tokens` removed from `02_full_schema.sql` and `internship_db_backup.sql`
+- [x] app: on any 401 → token cleared, every screen closed, snackbar "Session expired, please sign in again", Login (also at start-up if the saved token expired); logout = delete token
+- [x] tests: workflow test section 12 (no token, garbage, tampered payload/role, tampered signature, `alg: none`, expired with valid signature, blocked user → 401; blocked login → 403) → **73 passed, 0 failed**; `widget_test` "401 = session expired"; `flutter analyze` 0 issues; `flutter test` 28 passed
+- Note: stateless → a password change no longer signs out other devices (their token lasts until it expires, max 7 days); blocking still works immediately.
+
 ## Automated workflow test (real API)
 `bash mobile_app/tools/api_workflow_test.sh` (Git Bash; Apache + MySQL running). It snapshots the DB, runs the steps below
 with curl, then deletes every row and uploaded file it created and restores the seed accounts' photos.
@@ -93,7 +102,8 @@ with curl, then deletes every row and uploaded file it created and restores the 
 9. Company evaluates (5 criteria → 92 %) and marks the placement completed
 10. Coordinator issues the certificate (ITP-YYYY-0001); student sees the certificate number
 11. New student + new company register (pending: cannot apply / post) → coordinator verifies / approves → status changes; photo / cover upload
-12. Company + coordinator dashboards, reports summary (certificates = 1)
+12. JWT security: `api_tokens` table gone; token = 3 parts, payload role/sub, 7 days; no token / garbage / tampered payload (role → coordinator) / tampered signature / `alg: none` / expired (correctly signed, exp in the past) → 401 "Session expired, please sign in again"; blocked user's token → 401 and login → 403; logout → 200
+13. Company + coordinator dashboards, reports summary (certificates = 1)
 
 ## Manual test checklist (phone / emulator, real API)
 Before: XAMPP Apache + MySQL on; phone on the same Wi-Fi; Login → "Server: … · Change" → enter the laptop IP → **Test connection** → Save.
@@ -128,5 +138,6 @@ Before: XAMPP Apache + MySQL on; phone on the same Wi-Fi; Login → "Server: …
 - [ ] After every action (add / edit / delete / approve / block / upload) the screen updates at once, and the list or dashboard behind it is already updated when going back
 - [ ] Student with an application (e.g. Interview) → internship detail: normal bottom bar, coloured status chip, "View application" opens the application
 - [ ] Dates of new rows (applications, reports, announcements, notifications) show the phone's local time
+- [ ] Login works for all 3 roles; Logout → Login screen; block a logged-in student from the coordinator account → on the student's next action: "Session expired, please sign in again" and the Login screen
 - [ ] Register a new student and a new company (pending banner) → coordinator verifies → they can act
 - [ ] Settings → Server URL → wrong IP → Test connection shows a clear error; Demo mode switch works offline

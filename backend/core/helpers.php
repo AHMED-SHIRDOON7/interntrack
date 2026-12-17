@@ -1,7 +1,7 @@
 <?php
 // =============================================================
 //  Helpers (SPEC v2): JSON shape {success, message, data},
-//  errors as exceptions, input, Bearer-token auth for the
+//  errors as exceptions, input, Bearer JWT auth for the
 //  3 roles (student | company | coordinator), notifications.
 // =============================================================
 
@@ -140,8 +140,11 @@ function today(): string
 }
 
 // ---------------------------------------------------------------
-//  Authentication: api_tokens(user_type, user_id, token, expires_at)
+//  Authentication: stateless JWT (core/jwt.php) - nothing is stored in the DB.
+//  Every request re-reads the account, so a blocked or deleted account gets 401 at once.
 // ---------------------------------------------------------------
+const SESSION_EXPIRED = 'Session expired, please sign in again';
+
 function bearer_token(): ?string
 {
     $h = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
@@ -166,18 +169,24 @@ function role_table(string $type): string
 
 /**
  * The logged-in caller: ['type' => student|company|coordinator, 'id' => int, 'row' => array].
- * 401 when the token is missing/expired or the account is blocked; 403 when the role is not allowed.
+ * 401 when the token is missing, tampered with or expired, or the account is blocked/deleted; 403 when the role is not allowed.
  */
 function auth(array $roles = []): array
 {
     static $caller = null;
     if ($caller === null) {
         $token = bearer_token();
-        $t = $token ? db_one('SELECT user_type, user_id FROM api_tokens WHERE token = ? AND expires_at > NOW()', [$token]) : null;
-        $row = $t ? db_one('SELECT * FROM ' . role_table($t['user_type']) . ' WHERE id = ?', [(int) $t['user_id']]) : null;
-        if (!$row || $row['status'] === 'blocked') fail(401, 'Please log in (token missing or expired)');
+        $p = $token ? jwt_decode($token) : null;
+        $type = $p['role'] ?? null;
+        $id = $p['sub'] ?? null;
+        if (!is_string($type) || !in_array($type, ['student', 'company', 'coordinator'], true)
+            || !is_numeric($id) || (int) $id <= 0) {
+            fail(401, SESSION_EXPIRED);
+        }
+        $row = db_one('SELECT * FROM ' . role_table($type) . ' WHERE id = ?', [(int) $id]);
+        if (!$row || $row['status'] === 'blocked') fail(401, SESSION_EXPIRED);
         unset($row['password_hash']);
-        $caller = ['type' => $t['user_type'], 'id' => (int) $t['user_id'], 'row' => $row];
+        $caller = ['type' => $type, 'id' => (int) $id, 'row' => $row];
     }
     if ($roles && !in_array($caller['type'], $roles, true)) {
         fail(403, 'You are not allowed to perform this action');
@@ -203,27 +212,12 @@ function notify_coordinators(string $title, string $message, string $type, ?int 
     }
 }
 
-/** Logs a user out everywhere (blocked accounts, password change). */
-function revoke_tokens(string $type, int $id, ?string $except = null): void
-{
-    if ($except === null) {
-        db_query('DELETE FROM api_tokens WHERE user_type = ? AND user_id = ?', [$type, $id]);
-    } else {
-        db_query('DELETE FROM api_tokens WHERE user_type = ? AND user_id = ? AND token <> ?', [$type, $id, $except]);
-    }
-}
-
+/** Signed login token (JWT HS256): { sub, role, iat, exp }, valid for config 'token_days' (7). */
 function issue_token(string $type, int $id): string
 {
-    $token = bin2hex(random_bytes(32));
-    $days = (int) (config()['token_days'] ?? 30);
-    db_query(
-        'INSERT INTO api_tokens (user_type, user_id, token, expires_at, created_at) VALUES (?,?,?, DATE_ADD(NOW(), INTERVAL ? DAY), NOW())',
-        [$type, $id, $token, $days]
-    );
-    // housekeeping: drop expired tokens
-    db_query('DELETE FROM api_tokens WHERE expires_at < NOW()');
-    return $token;
+    $now = time();
+    $days = (int) (config()['token_days'] ?? 7);
+    return jwt_encode(['sub' => $id, 'role' => $type, 'iat' => $now, 'exp' => $now + $days * 86400]);
 }
 
 // ---------------------------------------------------------------

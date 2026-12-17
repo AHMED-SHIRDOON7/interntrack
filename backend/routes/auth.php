@@ -131,8 +131,7 @@ $router->post('/auth/register/company', function () {
 
 // POST /auth/logout
 $router->post('/auth/logout', function () {
-    $token = bearer_token();
-    if ($token) db_query('DELETE FROM api_tokens WHERE token = ?', [$token]);
+    // Stateless JWT: nothing to delete on the server - the app forgets its token.
     json_response(null, 'Logged out successfully');
 });
 
@@ -191,6 +190,5 @@ $router->put('/profile/password', function () {
     if (str('new_password') === str('current_password')) fail(422, 'New password must be different from the current one');
     db_query('UPDATE ' . role_table($c['type']) . ' SET password_hash = ?, updated_at = NOW() WHERE id = ?',
         [password_hash(str('new_password'), PASSWORD_DEFAULT), $c['id']]);
-    revoke_tokens($c['type'], $c['id'], bearer_token());   // other devices are logged out
     json_response(null, 'Password changed');
 });

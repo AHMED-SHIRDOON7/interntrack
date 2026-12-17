@@ -49,21 +49,6 @@ INSERT INTO `announcements` (`id`, `coordinator_id`, `title`, `body`, `image`, `
 -- --------------------------------------------------------
 
 --
--- Table structure for table `api_tokens`
---
-
-CREATE TABLE `api_tokens` (
-  `id` int(11) NOT NULL,
-  `user_type` enum('student','company','coordinator') NOT NULL,
-  `user_id` int(11) NOT NULL,
-  `token` char(64) NOT NULL,
-  `expires_at` datetime NOT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
 -- Table structure for table `applications`
 --
 
@@ -376,14 +361,6 @@ ALTER TABLE `announcements`
   ADD KEY `idx_announcement_coordinator` (`coordinator_id`);
 
 --
--- Indexes for table `api_tokens`
---
-ALTER TABLE `api_tokens`
-  ADD PRIMARY KEY (`id`),
-  ADD UNIQUE KEY `uq_token` (`token`),
-  ADD KEY `idx_token_user` (`user_type`,`user_id`);
-
---
 -- Indexes for table `applications`
 --
 ALTER TABLE `applications`
@@ -493,12 +470,6 @@ ALTER TABLE `students`
 --
 ALTER TABLE `announcements`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
-
---
--- AUTO_INCREMENT for table `api_tokens`
---
-ALTER TABLE `api_tokens`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `applications`
