@@ -14,7 +14,8 @@ import 'package:internship_tracker/screens/student/cv_screen.dart';
 import 'package:internship_tracker/screens/student/internship_detail_screen.dart';
 import 'package:internship_tracker/screens/student/student_shell.dart';
 import 'package:internship_tracker/screens/common/about_screen.dart';
-import 'package:internship_tracker/screens/common/announcements_screen.dart';
+import 'package:internship_tracker/screens/common/posts_screen.dart';
+import 'package:internship_tracker/screens/profiles/coordinator_profile_screen.dart';
 import 'package:internship_tracker/screens/common/settings_screen.dart';
 import 'package:internship_tracker/screens/company/company_shell.dart';
 import 'package:internship_tracker/screens/company/applicants_tab.dart';
@@ -256,7 +257,9 @@ void main() {
       const SavedScreen(),
       const SettingsScreen(),
       const AboutScreen(),
-      const AnnouncementsScreen(),
+      const PostsScreen(),
+      const CoordinatorProfileScreen(coordinatorId: 1),
+      const PostDetailScreen(postId: 1),
       const CompanyShell(),
       const CoordinatorShell(),
     ]) {
@@ -283,7 +286,7 @@ void main() {
     await unmount(t);
   });
 
-  testWidgets('coordinator: approvals, placements monitor, placement detail, announcements', (t) async {
+  testWidgets('coordinator: approvals, placements monitor, placement detail, posts', (t) async {
     for (final dark in [false, true]) {
       final co = await loggedIn(t, 'coordinator@agency.so', role: Roles.coordinator, password: 'admin123');
       await pumpApp(t, co, const CoordinatorShell(), dark: dark);
@@ -309,10 +312,13 @@ void main() {
         await scrollAll(t);
         await unmount(t);
       }
-      await pumpApp(t, co, const AnnouncementsScreen(), dark: dark);
+      await pumpApp(t, co, const PostsScreen(), dark: dark);
       await scrollAll(t);
       await unmount(t);
-      await pumpApp(t, co, const AnnouncementFormScreen(), dark: dark);
+      await pumpApp(t, co, const CoordinatorProfileScreen(coordinatorId: 1), dark: dark);
+      await scrollAll(t);
+      await unmount(t);
+      await pumpApp(t, co, const PostFormScreen(), dark: dark);
       await scrollAll(t);
       await unmount(t);
     }
@@ -405,8 +411,53 @@ void main() {
     await wait(t, 1500);
     await scrollAll(t);
     await unmount(t);
-    await pumpApp(t, c, const AnnouncementFormScreen());
+    await pumpApp(t, c, const PostFormScreen());
     await scrollAll(t);
     await unmount(t);
+  });
+
+  testWidgets('posts: like, reaction picker, comments sheet, follow from card (360 px, light + dark)', (t) async {
+    for (final dark in [false, true]) {
+      final c = await loggedIn(t, 'company@internship.so', role: Roles.company);
+      await pumpApp(t, c, const PostsScreen(), dark: dark);
+      await wait(t, 1500);
+      expect(find.text('Posts'), findsWidgets);
+      expect(find.text('Follow'), findsWidgets); // Geeska follows only coordinator 2; post 1 is by coordinator 1
+
+      // tap Like (toggles the seeded "like" off), then long-press → picker → Love
+      await t.ensureVisible(find.text('Like').first);
+      await wait(t, 300);
+      await t.tap(find.text('Like').first);
+      await wait(t, 800);
+      await t.ensureVisible(find.text('Like').first);
+      await wait(t, 300);
+      await t.longPress(find.text('Like').first);
+      await wait(t, 400);
+      expect(find.byKey(const ValueKey('react-love')), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('react-love')));
+      await wait(t, 800);
+      expect(find.text('Love'), findsWidgets);
+
+      // comments sheet: add a comment
+      await t.ensureVisible(find.text('Comment').first);
+      await wait(t, 300);
+      await t.tap(find.text('Comment').first);
+      await wait(t, 1200);
+      expect(find.byKey(const ValueKey('comment-input')), findsOneWidget);
+      await t.enterText(find.byKey(const ValueKey('comment-input')), 'Thanks for the update!');
+      await t.tap(find.byKey(const ValueKey('comment-send')));
+      await wait(t, 1200);
+      expect(find.text('Thanks for the update!'), findsOneWidget);
+      expect(find.text('Edit'), findsWidgets);
+      await t.tap(find.byTooltip('Close'));
+      await wait(t, 800);
+
+      // follow from the card
+      await t.ensureVisible(find.text('Follow').first);
+      await wait(t, 300);
+      await t.tap(find.text('Follow').first);
+      await wait(t, 1500);
+      await unmount(t);
+    }
   });
 }

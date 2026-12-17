@@ -99,7 +99,11 @@ class MockBackend {
   final List<Row> evaluations = [];
   final List<Row> saved = [];
   final List<Row> notifications = [];
-  final List<Row> announcements = [];
+  /// posts (the former announcements): title?, body (= "text"), image, audience, is_pinned.
+  final List<Row> posts = [];
+
+  /// interactions: like | love | care | comment (post_id) and follow (coordinator_id).
+  final List<Row> interactions = [];
 
   /// approvals: one row per approval request (student | company | placement).
   final List<Row> approvals = [];
@@ -272,6 +276,11 @@ class MockBackend {
       m['approval_note'] = a?['note'];
     }
     if (type == 'company') m['photo_url'] = m['logo'];
+    if (type == 'coordinator') {
+      m
+        ..putIfAbsent('bio', () => null)
+        ..['verified'] = true; // blue badge
+    }
     return _withUrls(m);
   }
 
@@ -691,18 +700,17 @@ class MockBackend {
       row['cover_image'] = null;
       return _ok(_internshipJson(row), 'Cover image removed');
     });
-    _route('POST', '/announcements/{id}/image', (r) {
-      r.auth(['coordinator']);
-      final a = _get(announcements, r.id, 'Announcement');
-      a['image'] = _uploadedImage(r);
-      a['updated_at'] = ts(_now);
-      return _ok(_announcementJson(a), 'Image updated');
+    _route('POST', '/posts/{id}/image', (r) {
+      final c = r.auth(['coordinator']);
+      final p = _ownPost(c, r.id);
+      p['image'] = _uploadedImage(r);
+      return _ok(_postJson(p, c), 'Image updated');
     });
-    _route('DELETE', '/announcements/{id}/image', (r) {
-      r.auth(['coordinator']);
-      final a = _get(announcements, r.id, 'Announcement');
-      a['image'] = null;
-      return _ok(_announcementJson(a), 'Image removed');
+    _route('DELETE', '/posts/{id}/image', (r) {
+      final c = r.auth(['coordinator']);
+      final p = _ownPost(c, r.id);
+      p['image'] = null;
+      return _ok(_postJson(p, c), 'Image removed');
     });
     _route('POST', '/progress/{id}/attachment', (r) {
       final c = r.auth(['student']);
@@ -765,7 +773,7 @@ class MockBackend {
       return _ok(list.map((i) => _internshipJson(i)).toList());
     });
 
-    // ---------------- Dashboard / notifications / announcements ----------------
+    // ---------------- Dashboard / notifications ----------------
     _route('GET', '/dashboard', _dashboard);
     _route('GET', '/notifications', (r) {
       final c = r.auth();
@@ -787,50 +795,213 @@ class MockBackend {
       n['is_read'] = 1;
       return _ok(null, 'Marked as read');
     });
-    _route('GET', '/announcements', (r) {
+    // ---------------- Posts · reactions · comments · follow ----------------
+    _route('GET', '/posts', (r) {
       final c = r.auth();
-      final list = announcements.where((a) => _audienceOf(c).contains(a['audience'])).toList()..sort(_announcementOrder);
-      return _ok(list.map(_announcementJson).toList());
+      final page = r.query['page'] == null || r.query['page']!.isEmpty ? 1 : _qInt(r.query['page']!, 'page', 1);
+      final per = r.query['per_page'] == null || r.query['per_page']!.isEmpty ? 10 : _qInt(r.query['per_page']!, 'per_page', 1, 50);
+      final cid = r.query['coordinator_id'] == null || r.query['coordinator_id']!.isEmpty
+          ? null
+          : _qInt(r.query['coordinator_id']!, 'coordinator_id', 1);
+      return _ok(_postsPage(c, page, per, cid));
     });
-    _route('GET', '/announcements/{id}', (r) {
+    _route('GET', '/posts/{id}', (r) {
       final c = r.auth();
-      final a = _get(announcements, r.id, 'Announcement');
-      if (!_audienceOf(c).contains(a['audience'])) throw _HttpError(403, 'This announcement is not for you');
-      return _ok(_announcementJson(a));
+      return _ok(_postJson(_visiblePost(c, r.id), c));
     });
-    _route('POST', '/announcements', (r) {
+    _route('POST', '/posts', (r) {
       final c = r.auth(['coordinator']);
-      r.require(['title', 'body']);
-      final a = <String, dynamic>{
-        'id': _nextId(announcements),
+      if (r.str('text').isEmpty) throw _HttpError(422, 'Please write something');
+      final p = <String, dynamic>{
+        'id': _nextId(posts),
         'coordinator_id': c.id,
+        'title': null,
+        'image': null,
         'audience': 'all',
         'is_pinned': 0,
         'created_at': ts(_now),
       };
-      _fillAnnouncement(r, a);
-      a['updated_at'] = a['created_at'];
-      announcements.add(a);
-      _notifyAudience(a, 'New announcement: ${a['title']}');
-      return _created(_announcementJson(a), 'Announcement published');
-    });
-    _route('PUT', '/announcements/{id}', (r) {
-      r.auth(['coordinator']);
-      final a = _get(announcements, r.id, 'Announcement');
-      if (!['title', 'body', 'audience', 'is_pinned'].any(r.body.containsKey)) {
-        throw _HttpError(422, 'Nothing to update: send title, body, audience or is_pinned');
+      _fillPost(r, p);
+      p['updated_at'] = p['created_at'];
+      posts.add(p);
+      final name = '${c.row['full_name']}';
+      for (final (type, uid) in _followersIn(c.id, p['audience'] as String)) {
+        final t = p['title'] == null ? '${p['body']}' : '${p['title']} – ${p['body']}';
+        _notify(type, uid, 'New post from $name', _excerpt(t), 'post', p['id'] as int);
       }
-      final onlyPin = r.body.keys.every((k) => k == 'is_pinned');
-      _fillAnnouncement(r, a);
-      a['updated_at'] = ts(_now);
-      if (!onlyPin) _notifyAudience(a, 'Announcement updated: ${a['title']}');
-      return _ok(_announcementJson(a), onlyPin ? (a['is_pinned'] == 1 ? 'Announcement pinned' : 'Announcement unpinned') : 'Announcement updated');
+      return _created(_postJson(p, c), 'Post published');
     });
-    _route('DELETE', '/announcements/{id}', (r) {
-      r.auth(['coordinator']);
-      final a = _get(announcements, r.id, 'Announcement');
-      announcements.remove(a);
-      return _ok(null, 'Announcement deleted');
+    _route('PUT', '/posts/{id}', (r) {
+      final c = r.auth(['coordinator']);
+      final p = _ownPost(c, r.id);
+      if (!['text', 'title', 'audience', 'pinned'].any(r.body.containsKey)) {
+        throw _HttpError(422, 'Nothing to update: send text, title, audience or pinned');
+      }
+      final onlyPin = r.body.keys.every((k) => k == 'pinned');
+      _fillPost(r, p);
+      if (!onlyPin) p['updated_at'] = ts(_now);
+      return _ok(_postJson(p, c), 'Post updated');
+    });
+    _route('POST', '/posts/{id}/pin', (r) {
+      final c = r.auth(['coordinator']);
+      final p = _ownPost(c, r.id);
+      p['is_pinned'] = p['is_pinned'] == 1 ? 0 : 1;
+      return _ok(_postJson(p, c), p['is_pinned'] == 1 ? 'Post pinned to the top' : 'Post unpinned');
+    });
+    _route('DELETE', '/posts/{id}', (r) {
+      final c = r.auth(['coordinator']);
+      final p = _ownPost(c, r.id);
+      posts.remove(p);
+      interactions.removeWhere((i) => i['post_id'] == p['id']); // ON DELETE CASCADE
+      return _ok(null, 'Post deleted');
+    });
+    _route('POST', '/posts/{id}/react', (r) {
+      final c = r.auth();
+      final type = r.str('type');
+      if (!_reactionTypes.contains(type)) throw _HttpError(422, 'type must be like, love or care');
+      final p = _visiblePost(c, r.id);
+      final mine = _myReactions(c, p['id'] as int);
+      final same = mine.length == 1 && mine.first['type'] == type;
+      interactions.removeWhere(mine.contains);
+      String msg;
+      if (same) {
+        msg = 'Reaction removed';
+      } else {
+        interactions.add({
+          'id': _nextId(interactions),
+          'type': type,
+          'user_type': c.type,
+          'user_id': c.id,
+          'post_id': p['id'],
+          'coordinator_id': null,
+          'comment_text': null,
+          'created_at': ts(_now),
+          'updated_at': ts(_now),
+        });
+        _notifyReaction(p, c);
+        msg = mine.isEmpty ? 'Reaction added' : 'Reaction changed';
+      }
+      return _ok(_postJson(p, c), msg);
+    });
+    _route('GET', '/posts/{id}/reactions', (r) {
+      final c = r.auth();
+      final p = _visiblePost(c, r.id);
+      final rows = interactions.where((i) => i['post_id'] == p['id'] && _reactionTypes.contains(i['type'])).toList()
+        ..sort(_newestFirst);
+      final counts = {for (final t in _reactionTypes) t: rows.where((i) => i['type'] == t).length};
+      return _ok({
+        'reactions': counts,
+        'total': rows.length,
+        'items': [
+          for (final i in rows)
+            {'id': i['id'], 'type': i['type'], 'user': _person(i['user_type'] as String, i['user_id'] as int), 'created_at': i['created_at']}
+        ],
+      });
+    });
+    _route('GET', '/posts/{id}/comments', (r) {
+      final c = r.auth();
+      final p = _visiblePost(c, r.id);
+      final rows = interactions.where((i) => i['post_id'] == p['id'] && i['type'] == 'comment').toList()
+        ..sort((a, b) {
+          final x = (a['created_at'] as String).compareTo(b['created_at'] as String);
+          return x != 0 ? x : (a['id'] as int).compareTo(b['id'] as int);
+        });
+      return _ok(rows.map((i) => _commentJson(i, c, p['coordinator_id'] as int)).toList());
+    });
+    _route('POST', '/posts/{id}/comments', (r) {
+      final c = r.auth();
+      final p = _visiblePost(c, r.id);
+      r.require(['text']);
+      if (r.str('text').length > 1000) throw _HttpError(422, 'A comment can be at most 1000 characters');
+      final i = <String, dynamic>{
+        'id': _nextId(interactions),
+        'type': 'comment',
+        'user_type': c.type,
+        'user_id': c.id,
+        'post_id': p['id'],
+        'coordinator_id': null,
+        'comment_text': r.str('text'),
+        'created_at': ts(_now),
+        'updated_at': ts(_now),
+      };
+      interactions.add(i);
+      final owner = p['coordinator_id'] as int;
+      if (!(c.type == 'coordinator' && c.id == owner)) {
+        final name = _person(c.type, c.id)['name'];
+        _notify('coordinator', owner, 'New comment on your post', '$name: ${_excerpt(r.str('text'), 100)}', 'post', p['id'] as int);
+      }
+      return _created(_commentJson(i, c, owner), 'Comment added');
+    });
+    _route('PUT', '/comments/{id}', (r) {
+      final c = r.auth();
+      final i = _comment(r.id);
+      if (i['user_type'] != c.type || i['user_id'] != c.id) throw _HttpError(403, 'You can only edit your own comments');
+      r.require(['text']);
+      if (r.str('text').length > 1000) throw _HttpError(422, 'A comment can be at most 1000 characters');
+      i['comment_text'] = r.str('text');
+      i['updated_at'] = ts(_now);
+      final p = _get(posts, i['post_id'] as int, 'Post');
+      return _ok(_commentJson(i, c, p['coordinator_id'] as int), 'Comment updated');
+    });
+    _route('DELETE', '/comments/{id}', (r) {
+      final c = r.auth();
+      final i = _comment(r.id);
+      final p = _get(posts, i['post_id'] as int, 'Post');
+      final mine = i['user_type'] == c.type && i['user_id'] == c.id;
+      final postOwner = c.type == 'coordinator' && p['coordinator_id'] == c.id;
+      if (!mine && !postOwner) throw _HttpError(403, 'You can only delete your own comments');
+      interactions.remove(i);
+      return _ok(null, 'Comment deleted');
+    });
+    _route('GET', '/coordinators/{id}/public', (r) {
+      final c = r.auth();
+      final k = _activeCoordinator(r.id);
+      final per = r.query['per_page'] == null || r.query['per_page']!.isEmpty ? 10 : _qInt(r.query['per_page']!, 'per_page', 1, 50);
+      final page = _postsPage(c, 1, per, k['id'] as int);
+      return _ok(_withUrls({
+        'id': k['id'],
+        'full_name': k['full_name'],
+        'position': k['position'],
+        'bio': k['bio'],
+        'photo': k['photo'],
+        'cover_photo': k['cover_photo'],
+        'cover_url': k['cover_photo'],
+        'verified': true,
+        'follower_count': _followerCount(k['id'] as int),
+        'post_count': page['total'],
+        'is_following': _isFollowing(c, k['id'] as int),
+        'is_me': c.type == 'coordinator' && c.id == k['id'],
+        'can_follow': c.type != 'coordinator',
+        'posts': page['items'],
+        'has_more_posts': page['has_more'],
+        'created_at': k['created_at'],
+      }));
+    });
+    _route('POST', '/coordinators/{id}/follow', (r) {
+      final c = r.auth(['student', 'company']);
+      final k = _activeCoordinator(r.id);
+      final kid = k['id'] as int;
+      final mine = interactions
+          .where((i) => i['type'] == 'follow' && i['coordinator_id'] == kid && i['user_type'] == c.type && i['user_id'] == c.id)
+          .toList();
+      final now = mine.isEmpty;
+      if (now) {
+        interactions.add({
+          'id': _nextId(interactions),
+          'type': 'follow',
+          'user_type': c.type,
+          'user_id': c.id,
+          'post_id': null,
+          'coordinator_id': kid,
+          'comment_text': null,
+          'created_at': ts(_now),
+          'updated_at': ts(_now),
+        });
+      } else {
+        interactions.removeWhere(mine.contains);
+      }
+      return _ok({'coordinator_id': kid, 'is_following': now, 'follower_count': _followerCount(kid)},
+          now ? 'You are now following ${k['full_name']}' : 'You unfollowed ${k['full_name']}');
     });
 
     // ---------------- Categories ----------------
@@ -1302,11 +1473,9 @@ class MockBackend {
     return f;
   }
 
-  Row _announcementJson(Row a) => _withUrls(Map<String, dynamic>.from(a)
-    ..['is_pinned'] = a['is_pinned'] ?? 0
-    ..['updated_at'] = a['updated_at'] ?? a['created_at']
-    ..['image'] = a['image']
-    ..['coordinator_name'] = _find(coordinators, a['coordinator_id'] as int)?['full_name']);
+  // ---------------- posts helpers (same JSON keys as backend/core/builders.php) ----------------
+  static const _reactionTypes = ['like', 'love', 'care'];
+  static const _reactionNoticeTitle = 'New reactions on your post';
 
   List<String> _audienceOf(_Caller c) => switch (c.type) {
         'student' => ['all', 'students'],
@@ -1314,43 +1483,197 @@ class MockBackend {
         _ => ['all', 'students', 'companies'],
       };
 
+  int _qInt(String v, String field, [int? min, int? max]) {
+    final n = int.tryParse(v.trim());
+    if (n == null) throw _HttpError(422, '$field must be a number');
+    if ((min != null && n < min) || (max != null && n > max)) {
+      throw _HttpError(422, '$field must be between ${min ?? ''}–${max ?? ''}');
+    }
+    return n;
+  }
+
+  int _newestFirst(Row a, Row b) {
+    final x = (b['created_at'] as String).compareTo(a['created_at'] as String);
+    return x != 0 ? x : (b['id'] as int).compareTo(a['id'] as int);
+  }
+
   /// pinned first, then newest.
-  int _announcementOrder(Row a, Row b) {
+  int _postOrder(Row a, Row b) {
     final pa = (a['is_pinned'] ?? 0) as int;
     final pb = (b['is_pinned'] ?? 0) as int;
     if (pa != pb) return pb.compareTo(pa);
-    return (b['created_at'] as String).compareTo(a['created_at'] as String);
+    return _newestFirst(a, b);
   }
 
-  void _fillAnnouncement(_Req r, Row a) {
-    for (final k in ['title', 'body']) {
-      if (r.body.containsKey(k)) {
-        if (r.str(k).isEmpty) throw _HttpError(422, '$k is required');
-        if (k == 'title' && r.str(k).length > 150) throw _HttpError(422, 'title must be at most 150 characters');
-        a[k] = r.str(k);
-      }
+  Row _person(String type, int id) {
+    final row = _find(_table(type), id);
+    return {
+      'type': type,
+      'id': id,
+      'name': row == null ? 'Deleted account' : (type == 'company' ? row['company_name'] : row['full_name']),
+      'photo': type == 'company' ? (row?['logo']) : (row?['photo']),
+      'photo_url': type == 'company' ? (row?['logo']) : (row?['photo']),
+      'verified': type == 'coordinator',
+      if (type == 'coordinator') 'position': row?['position'],
+    };
+  }
+
+  Row _visiblePost(_Caller c, int id) {
+    final p = _get(posts, id, 'Post');
+    if (!_audienceOf(c).contains(p['audience'])) throw _HttpError(403, 'This post is not for you');
+    return p;
+  }
+
+  Row _ownPost(_Caller c, int id) {
+    final p = _get(posts, id, 'Post');
+    if (p['coordinator_id'] != c.id) throw _HttpError(403, 'Only the coordinator who wrote this post can change it');
+    return p;
+  }
+
+  Row _comment(int id) => interactions.firstWhere((i) => i['id'] == id && i['type'] == 'comment',
+      orElse: () => throw _HttpError(404, 'Comment not found'));
+
+  List<Row> _myReactions(_Caller c, int postId) => interactions
+      .where((i) => i['post_id'] == postId && i['user_type'] == c.type && i['user_id'] == c.id && _reactionTypes.contains(i['type']))
+      .toList();
+
+  Row _activeCoordinator(int id) {
+    final k = _find(coordinators, id);
+    if (k == null || k['status'] != 'active') throw _HttpError(404, 'Coordinator not found');
+    return k;
+  }
+
+  int _followerCount(int coordinatorId) =>
+      interactions.where((i) => i['type'] == 'follow' && i['coordinator_id'] == coordinatorId).length;
+
+  bool _isFollowing(_Caller c, int coordinatorId) =>
+      c.type != 'coordinator' &&
+      interactions.any((i) => i['type'] == 'follow' && i['coordinator_id'] == coordinatorId && i['user_type'] == c.type && i['user_id'] == c.id);
+
+  Row _postJson(Row p, _Caller c) {
+    final id = p['id'] as int;
+    final cid = p['coordinator_id'] as int;
+    final mine = _myReactions(c, id);
+    final reactions = {
+      for (final t in _reactionTypes) t: interactions.where((i) => i['post_id'] == id && i['type'] == t).length,
+    };
+    final updated = (p['updated_at'] ?? p['created_at']) as String;
+    return _withUrls({
+      'id': id,
+      'coordinator_id': cid,
+      'coordinator': _person('coordinator', cid)..remove('photo'),
+      'title': p['title'],
+      'text': p['body'],
+      'image': p['image'],
+      'audience': p['audience'],
+      'pinned': p['is_pinned'] == 1,
+      'created_at': p['created_at'],
+      'updated_at': updated,
+      'edited': updated != p['created_at'],
+      'reactions': reactions,
+      'reaction_count': reactions.values.fold<int>(0, (a, b) => a + b),
+      'my_reaction': mine.isEmpty ? null : mine.first['type'],
+      'comment_count': interactions.where((i) => i['post_id'] == id && i['type'] == 'comment').length,
+      'is_following': _isFollowing(c, cid),
+      'is_mine': c.type == 'coordinator' && c.id == cid,
+    });
+  }
+
+  Row _commentJson(Row i, _Caller c, int postOwner) {
+    final mine = i['user_type'] == c.type && i['user_id'] == c.id;
+    final updated = (i['updated_at'] ?? i['created_at']) as String;
+    return {
+      'id': i['id'],
+      'post_id': i['post_id'],
+      'user': _person(i['user_type'] as String, i['user_id'] as int)..remove('photo'),
+      'text': i['comment_text'],
+      'created_at': i['created_at'],
+      'updated_at': updated,
+      'edited': updated != i['created_at'],
+      'can_edit': mine,
+      'can_delete': mine || (c.type == 'coordinator' && c.id == postOwner),
+    };
+  }
+
+  Row _postsPage(_Caller c, int page, int perPage, int? coordinatorId) {
+    final all = posts
+        .where((p) => _audienceOf(c).contains(p['audience']) && (coordinatorId == null || p['coordinator_id'] == coordinatorId))
+        .toList()
+      ..sort(_postOrder);
+    final offset = (page - 1) * perPage;
+    final items = all.skip(offset).take(perPage).toList();
+    return {
+      'items': items.map((p) => _postJson(p, c)).toList(),
+      'page': page,
+      'per_page': perPage,
+      'total': all.length,
+      'has_more': offset + items.length < all.length,
+    };
+  }
+
+  void _fillPost(_Req r, Row p) {
+    if (r.body.containsKey('text')) {
+      if (r.str('text').isEmpty) throw _HttpError(422, 'Please write something');
+      if (r.str('text').length > 5000) throw _HttpError(422, 'A post can be at most 5000 characters');
+      p['body'] = r.str('text');
+    }
+    if (r.body.containsKey('title')) {
+      if (r.str('title').length > 150) throw _HttpError(422, 'title must be at most 150 characters');
+      p['title'] = r.strOrNull('title');
     }
     if (r.body.containsKey('audience')) {
       final audience = r.str('audience');
-      if (!['all', 'students', 'companies'].contains(audience)) throw _HttpError(422, 'Invalid audience');
-      a['audience'] = audience;
+      if (!['all', 'students', 'companies'].contains(audience)) {
+        throw _HttpError(422, 'audience must be all, students or companies');
+      }
+      p['audience'] = audience;
     }
-    if (r.body.containsKey('is_pinned')) {
-      final v = r.body['is_pinned'];
-      a['is_pinned'] = (v == true || '$v' == '1') ? 1 : 0;
+    if (r.body.containsKey('pinned')) {
+      final v = r.body['pinned'];
+      p['is_pinned'] = (v == true || v == 1 || '$v' == '1' || '$v' == 'true') ? 1 : 0;
     }
   }
 
-  void _notifyAudience(Row a, String title) {
-    if (a['audience'] != 'companies') {
-      for (final s in students.where((s) => s['status'] != 'blocked')) {
-        _notify('student', s['id'] as int, title, '${a['body']}', 'announcement');
-      }
-    }
-    if (a['audience'] != 'students') {
-      for (final co in companies.where((x) => x['status'] != 'blocked')) {
-        _notify('company', co['id'] as int, title, '${a['body']}', 'announcement');
-      }
+  /// Followers of a coordinator inside the audience (not blocked).
+  List<(String, int)> _followersIn(int coordinatorId, String audience) => [
+        for (final i in interactions.where((i) => i['type'] == 'follow' && i['coordinator_id'] == coordinatorId))
+          if ((i['user_type'] == 'student' && audience != 'companies') || (i['user_type'] == 'company' && audience != 'students'))
+            if (_find(_table(i['user_type'] as String), i['user_id'] as int)?['status'] != 'blocked')
+              (i['user_type'] as String, i['user_id'] as int),
+      ];
+
+  String _excerpt(String text, [int max = 120]) {
+    final t = text.trim().replaceAll(RegExp(r'\s+'), ' ');
+    return t.length > max ? '${t.substring(0, max - 1)}…' : t;
+  }
+
+  /// ONE unread "New reactions on your post" notification per post, updated in place (no spam).
+  void _notifyReaction(Row p, _Caller c) {
+    final owner = p['coordinator_id'] as int;
+    if (c.type == 'coordinator' && c.id == owner) return;
+    final others = interactions
+        .where((i) =>
+            i['post_id'] == p['id'] &&
+            _reactionTypes.contains(i['type']) &&
+            !(i['user_type'] == c.type && i['user_id'] == c.id) &&
+            !(i['user_type'] == 'coordinator' && i['user_id'] == owner))
+        .length;
+    final name = _person(c.type, c.id)['name'];
+    var msg = others > 0 ? '$name and $others ${others == 1 ? 'other' : 'others'} reacted to your post' : '$name reacted to your post';
+    msg += ': "${_excerpt('${p['body']}', 60)}"';
+    final open = notifications.where((n) =>
+        n['user_type'] == 'coordinator' &&
+        n['user_id'] == owner &&
+        n['type'] == 'post' &&
+        n['ref_id'] == p['id'] &&
+        n['title'] == _reactionNoticeTitle &&
+        n['is_read'] == 0);
+    if (open.isNotEmpty) {
+      open.last
+        ..['message'] = msg
+        ..['created_at'] = ts(_now);
+    } else {
+      _notify('coordinator', owner, _reactionNoticeTitle, msg, 'post', p['id'] as int);
     }
   }
 
@@ -1491,7 +1814,8 @@ class MockBackend {
         }
       default:
         if (r.body.containsKey('full_name') && r.str('full_name').isEmpty) throw _HttpError(422, 'Name is required');
-        for (final k in ['full_name', 'phone', 'position']) {
+        if (r.str('bio').length > 1000) throw _HttpError(422, 'Bio must be at most 1000 characters');
+        for (final k in ['full_name', 'phone', 'position', 'bio']) {
           set(k);
         }
     }

@@ -35,6 +35,10 @@ class AppColors {
   static const darkSurfaceHigh = Color(0xFF1F2A3D);
   static const darkSurfaceHighest = Color(0xFF2A3650);
 
+  // post reactions (Facebook-style): like = primary blue, love = rose, care = amber
+  static const reactionLove = Color(0xFFF43F5E);
+  static const reactionCare = Color(0xFFF59E0B);
+
   // error (validation + destructive only)
   static const error = Color(0xFFD32F2F);
   static const errorDarkMode = Color(0xFFF87171);

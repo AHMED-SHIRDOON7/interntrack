@@ -12,6 +12,9 @@ class Repo {
 
   static Map<String, dynamic> _map(dynamic body) => ((body['data'] as Map?) ?? {}).cast<String, dynamic>();
 
+  static List<Map<String, dynamic>> _l(dynamic v) =>
+      v is List ? v.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList() : [];
+
   static String _msg(dynamic body) => (body['message'] ?? 'OK').toString();
 
   // =============================================================
@@ -57,9 +60,8 @@ class Repo {
 
   static Future<String> deleteInternshipCover(int id) async => _msg(await _api.delete('/internships/$id/cover'));
 
-  static Future<String> uploadAnnouncementImage(int id, String path) async =>
-      _msg(await _api.upload('/announcements/$id/image', path));
-  static Future<String> deleteAnnouncementImage(int id) async => _msg(await _api.delete('/announcements/$id/image'));
+  static Future<String> uploadPostImage(int id, String path) async => _msg(await _api.upload('/posts/$id/image', path));
+  static Future<String> deletePostImage(int id) async => _msg(await _api.delete('/posts/$id/image'));
 
   /// Photo or PDF attached to a weekly report (student owner; not for approved reports).
   static Future<String> uploadReportAttachment(int reportId, String path) async =>
@@ -73,7 +75,7 @@ class Repo {
   static Future<Student> studentProfile(int id) async => Student.fromJson(_map(await _api.get('/coordinator/students/$id')));
 
   // =============================================================
-  //  Dashboard / notifications / announcements
+  //  Dashboard / notifications
   // =============================================================
   static Future<Map<String, dynamic>> dashboard() async => _map(await _api.get('/dashboard'));
 
@@ -83,29 +85,77 @@ class Repo {
   static Future<String> markAllRead() async => _msg(await _api.put('/notifications/read-all'));
 
   /// Filtered by the caller's audience; pinned first, then newest.
-  static Future<List<Announcement>> announcements() async =>
-      _list(await _api.get('/announcements')).map(Announcement.fromJson).toList();
-  static Future<Announcement> announcement(int id) async => Announcement.fromJson(_map(await _api.get('/announcements/$id')));
-  /// Returns the new announcement (its id is needed to attach an image) + message.
-  static Future<(Announcement, String)> createAnnouncement({
-    required String title,
-    required String body,
-    String audience = 'all',
-    bool isPinned = false,
-  }) async {
-    final res = await _api.post('/announcements', {'title': title, 'body': body, 'audience': audience, 'is_pinned': isPinned ? 1 : 0});
-    return (Announcement.fromJson(_map(res)), _msg(res));
+  // =============================================================
+  //  Posts (Facebook-style) · reactions · comments · follow
+  // =============================================================
+  /// Feed for the caller's audience, pinned first then newest. [coordinatorId] = one author only.
+  static Future<PostPage> posts({int page = 1, int perPage = 10, int? coordinatorId}) async =>
+      PostPage.fromJson(_map(await _api.get('/posts', query: {
+        'page': page,
+        'per_page': perPage,
+        if (coordinatorId != null) 'coordinator_id': coordinatorId,
+      })));
+
+  static Future<Post> post(int id) async => Post.fromJson(_map(await _api.get('/posts/$id')));
+
+  /// Returns the new post (its id is needed to attach an image) + message.
+  static Future<(Post, String)> createPost({required String text, String? title, String audience = 'all', bool pinned = false}) async {
+    final res = await _api.post('/posts', {'text': text, 'title': title ?? '', 'audience': audience, 'pinned': pinned});
+    return (Post.fromJson(_map(res)), _msg(res));
   }
 
-  /// Partial update: only the given fields are sent.
-  static Future<String> updateAnnouncement(int id, {String? title, String? body, String? audience, bool? isPinned}) async =>
-      _msg(await _api.put('/announcements/$id', {
-        if (title != null) 'title': title,
-        if (body != null) 'body': body,
-        if (audience != null) 'audience': audience,
-        if (isPinned != null) 'is_pinned': isPinned ? 1 : 0,
-      }));
-  static Future<String> deleteAnnouncement(int id) async => _msg(await _api.delete('/announcements/$id'));
+  static Future<(Post, String)> updatePost(int id, {String? text, String? title, String? audience, bool? pinned}) async {
+    final res = await _api.put('/posts/$id', {
+      if (text != null) 'text': text,
+      if (title != null) 'title': title,
+      if (audience != null) 'audience': audience,
+      if (pinned != null) 'pinned': pinned,
+    });
+    return (Post.fromJson(_map(res)), _msg(res));
+  }
+
+  /// Pin / unpin (toggle).
+  static Future<(Post, String)> togglePin(int id) async {
+    final res = await _api.post('/posts/$id/pin');
+    return (Post.fromJson(_map(res)), _msg(res));
+  }
+
+  static Future<String> deletePost(int id) async => _msg(await _api.delete('/posts/$id'));
+
+  /// like | love | care. Same type again removes it, another type replaces it. Returns the updated post.
+  static Future<(Post, String)> react(int postId, String type) async {
+    final res = await _api.post('/posts/$postId/react', {'type': type});
+    return (Post.fromJson(_map(res)), _msg(res));
+  }
+
+  static Future<List<PostReaction>> reactions(int postId) async =>
+      _l(_map(await _api.get('/posts/$postId/reactions'))['items']).map(PostReaction.fromJson).toList();
+
+  static Future<List<PostComment>> comments(int postId) async =>
+      _list(await _api.get('/posts/$postId/comments')).map(PostComment.fromJson).toList();
+
+  static Future<(PostComment, String)> addComment(int postId, String text) async {
+    final res = await _api.post('/posts/$postId/comments', {'text': text});
+    return (PostComment.fromJson(_map(res)), _msg(res));
+  }
+
+  static Future<(PostComment, String)> updateComment(int id, String text) async {
+    final res = await _api.put('/comments/$id', {'text': text});
+    return (PostComment.fromJson(_map(res)), _msg(res));
+  }
+
+  static Future<String> deleteComment(int id) async => _msg(await _api.delete('/comments/$id'));
+
+  /// Public coordinator profile + first page of the posts the caller can see.
+  static Future<CoordinatorPublic> coordinatorPublic(int id) async =>
+      CoordinatorPublic.fromJson(_map(await _api.get('/coordinators/$id/public')));
+
+  /// Follow / unfollow (student, company). Returns (is_following, follower_count, message).
+  static Future<(bool, int, String)> toggleFollow(int coordinatorId) async {
+    final res = await _api.post('/coordinators/$coordinatorId/follow');
+    final d = _map(res);
+    return (d['is_following'] == true, (d['follower_count'] as num?)?.toInt() ?? 0, _msg(res));
+  }
 
   // =============================================================
   //  Categories

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../profiles/coordinator_profile_screen.dart';
 import '../../models/models.dart';
 import '../../providers/auth_provider.dart';
 import '../../utils/photo_pick.dart';
@@ -86,7 +87,19 @@ class ProfileScreen extends StatelessWidget {
           InfoRow(Icons.work_outline_rounded, 'Position', co.position),
           InfoRow(Icons.alternate_email_rounded, 'Email', co.email),
           InfoRow(Icons.phone_outlined, 'Phone', co.phone),
+          InfoRow(Icons.info_outline_rounded, 'Bio', co.bio),
         ]),
+      if (co != null)
+        Card(
+          child: ListTile(
+            leading: Icon(Icons.public_rounded, color: cs.primary),
+            title: const Text('View public profile', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: const Text('Followers, posts and bio as others see them'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.push(
+                context, MaterialPageRoute(builder: (_) => CoordinatorProfileScreen(coordinatorId: co.id))),
+          ),
+        ),
       Card(
         child: Column(
           children: [

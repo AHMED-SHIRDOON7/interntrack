@@ -81,25 +81,23 @@ $router->delete('/internships/{id}/cover', function ($p) {
     json_response(internship_json(internship_row((int) $i['id'])), 'Cover image removed');
 });
 
-// POST /announcements/{id}/image   (coordinator; image)
-$router->post('/announcements/{id}/image', function ($p) {
-    auth(['coordinator']);
-    $a = db_one('SELECT * FROM announcements WHERE id = ?', [$p['id']]);
-    if (!$a) fail(404, 'Announcement not found');
-    $path = store_upload('announcements', 'image');
-    db_query('UPDATE announcements SET image = ?, updated_at = NOW() WHERE id = ?', [$path, (int) $a['id']]);
-    delete_upload($a['image']);
-    json_response(announcement_json(db_one('SELECT * FROM announcements WHERE id = ?', [(int) $a['id']])), 'Image updated');
+// POST /posts/{id}/image   (the post's coordinator; image; "edited" is not changed - the form saves the text separately)
+$router->post('/posts/{id}/image', function ($p) {
+    $c = auth(['coordinator']);
+    $post = own_post($c, $p['id']);
+    $path = store_upload('posts', 'image');
+    db_query('UPDATE posts SET image = ?, updated_at = updated_at WHERE id = ?', [$path, (int) $post['id']]);
+    delete_upload($post['image']);
+    json_response(post_json(post_row((int) $post['id']), $c), 'Image updated');
 });
 
-// DELETE /announcements/{id}/image   (coordinator)
-$router->delete('/announcements/{id}/image', function ($p) {
-    auth(['coordinator']);
-    $a = db_one('SELECT * FROM announcements WHERE id = ?', [$p['id']]);
-    if (!$a) fail(404, 'Announcement not found');
-    db_query('UPDATE announcements SET image = NULL, updated_at = NOW() WHERE id = ?', [(int) $a['id']]);
-    delete_upload($a['image']);
-    json_response(announcement_json(db_one('SELECT * FROM announcements WHERE id = ?', [(int) $a['id']])), 'Image removed');
+// DELETE /posts/{id}/image   (the post's coordinator)
+$router->delete('/posts/{id}/image', function ($p) {
+    $c = auth(['coordinator']);
+    $post = own_post($c, $p['id']);
+    db_query('UPDATE posts SET image = NULL, updated_at = updated_at WHERE id = ?', [(int) $post['id']]);
+    delete_upload($post['image']);
+    json_response(post_json(post_row((int) $post['id']), $c), 'Image removed');
 });
 
 // POST /progress/{id}/attachment   (student owner; image or PDF; approved reports are locked)

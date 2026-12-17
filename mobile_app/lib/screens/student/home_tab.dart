@@ -11,7 +11,8 @@ import '../../utils/ui.dart';
 import '../../widgets/app_shell.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/common.dart';
-import '../common/announcements_screen.dart';
+import '../../widgets/post_widgets.dart';
+import '../common/posts_screen.dart';
 import '../common/edit_profile_screen.dart';
 import 'category_screen.dart';
 import 'student_actions.dart';
@@ -23,11 +24,11 @@ class _HomeData {
   final List<Category> categories;
   final List<Internship> featured;
   final List<Internship> newest;
-  final Announcement? announcement;
-  _HomeData(this.dash, this.categories, this.featured, this.newest, this.announcement);
+  final Post? latestPost;
+  _HomeData(this.dash, this.categories, this.featured, this.newest, this.latestPost);
 }
 
-/// Student Home: greeting, profile-completion card, announcement banner,
+/// Student Home: greeting, profile-completion card, latest-post banner,
 /// category grid, Featured carousel, Newest list.
 class StudentHomeTab extends StatefulWidget {
   const StudentHomeTab({super.key});
@@ -45,15 +46,15 @@ class _StudentHomeTabState extends State<StudentHomeTab> with AutoRefresh {
       Repo.categories(),
       Repo.internships(featured: true),
       Repo.internships(sort: 'newest'),
-      Repo.announcements(),
+      Repo.posts(perPage: 1),
     ]);
-    final ann = r[4] as List<Announcement>;
+    final posts = (r[4] as PostPage).items;
     return _HomeData(
       r[0] as Map<String, dynamic>,
       r[1] as List<Category>,
       r[2] as List<Internship>,
       (r[3] as List<Internship>).take(5).toList(),
-      ann.isEmpty ? null : ann.first,
+      posts.isEmpty ? null : posts.first,
     );
   }
 
@@ -111,13 +112,10 @@ class _StudentHomeTabState extends State<StudentHomeTab> with AutoRefresh {
                   onTap: () => AppShell.of(context)?.goTo(StudentTabs.myInternship),
                 )),
               if (completion < 100) s(_CompletionCard(percent: completion)),
-              if (d.announcement != null)
-                s(NoticeCard(
-                  icon: Icons.campaign_rounded,
-                  secondary: true,
-                  title: d.announcement!.title,
-                  message: d.announcement!.body,
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AnnouncementsScreen())),
+              if (d.latestPost != null)
+                s(LatestPostBanner(
+                  d.latestPost!,
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PostsScreen())),
                 )),
               s(const SectionHeader('Categories', icon: Icons.grid_view_rounded)),
               s(_CategoryGrid(

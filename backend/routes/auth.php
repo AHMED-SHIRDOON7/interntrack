@@ -171,7 +171,9 @@ $router->put('/profile', function () {
         default:
             if (has('full_name') && str('full_name') === '') fail(422, 'Name is required');
             max_len('full_name', 120, 'Name');
-            $text(['full_name', 'phone', 'position']);
+            max_len('position', 100, 'Position');
+            max_len('bio', 1000, 'Bio');
+            $text(['full_name', 'phone', 'position', 'bio']);
     }
     if ($f) {
         $sets = implode(', ', array_map(fn($k) => "$k = ?", array_keys($f)));   // keys come from the whitelists above

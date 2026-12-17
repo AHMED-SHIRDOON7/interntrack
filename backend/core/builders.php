@@ -28,6 +28,7 @@ function user_json(string $type, array $r): array
         $r['approval_note'] = $a['note'] ?? null;
     }
     if ($type === 'company') $r['photo_url'] = media_url($r['logo'] ?? null);   // company photo = logo
+    if ($type === 'coordinator') $r['verified'] = true;                          // blue badge
     return add_urls($r);
 }
 
@@ -338,16 +339,110 @@ function approval_concerns(array $a, array $caller): bool
 }
 
 // ---------------------------------------------------------------
-//  Announcements
+//  Posts (Facebook-style, the former announcements) + interactions
 // ---------------------------------------------------------------
-function announcement_json(array $a): array
+const REACTIONS = ['like', 'love', 'care'];
+
+/** Small public card of any account: {type, id, name, photo_url, verified}. Coordinators are always verified. */
+function person_json(string $type, int $id): array
 {
-    $m = cast_row($a, ['is_pinned']);
-    $m['is_pinned'] = (int) ($a['is_pinned'] ?? 0);
-    $m['updated_at'] = $a['updated_at'] ?? $a['created_at'];
-    $m['coordinator_name'] = db_value('SELECT full_name FROM coordinators WHERE id = ?', [(int) $a['coordinator_id']]);
-    $m['image'] = $a['image'] ?? null;
-    return add_urls($m);
+    $row = match ($type) {
+        'student' => db_one('SELECT full_name AS name, photo FROM students WHERE id = ?', [$id]),
+        'company' => db_one('SELECT company_name AS name, logo AS photo FROM companies WHERE id = ?', [$id]),
+        default => db_one('SELECT full_name AS name, photo, position FROM coordinators WHERE id = ?', [$id]),
+    };
+    $p = [
+        'type' => $type,
+        'id' => $id,
+        'name' => $row['name'] ?? 'Deleted account',
+        'photo_url' => media_url($row['photo'] ?? null),
+        'verified' => $type === 'coordinator',
+    ];
+    if ($type === 'coordinator') $p['position'] = $row['position'] ?? null;
+    return $p;
+}
+
+/** Coordinator ids the caller follows (empty for coordinators). */
+function followed_coordinators(array $caller): array
+{
+    if ($caller['type'] === 'coordinator') return [];
+    $rows = db_all("SELECT coordinator_id FROM interactions WHERE type = 'follow' AND user_type = ? AND user_id = ?",
+        [$caller['type'], $caller['id']]);
+    return array_map(fn($r) => (int) $r['coordinator_id'], $rows);
+}
+
+/**
+ * JSON of several post rows for the caller, with reaction counts per type, my_reaction,
+ * comment_count, is_following and the author card. Batched: 3 queries for the whole page.
+ */
+function posts_json(array $rows, array $caller): array
+{
+    if (!$rows) return [];
+    $ids = array_map(fn($r) => (int) $r['id'], $rows);
+    $marks = implode(',', array_fill(0, count($ids), '?'));
+    $counts = [];
+    foreach (db_all("SELECT post_id, type, COUNT(*) AS n FROM interactions WHERE post_id IN ($marks) GROUP BY post_id, type", $ids) as $r) {
+        $counts[(int) $r['post_id']][$r['type']] = (int) $r['n'];
+    }
+    $mine = [];
+    foreach (db_all("SELECT post_id, type FROM interactions WHERE post_id IN ($marks) AND user_type = ? AND user_id = ? AND type IN ('like','love','care')",
+        [...$ids, $caller['type'], $caller['id']]) as $r) {
+        $mine[(int) $r['post_id']] = $r['type'];
+    }
+    $following = followed_coordinators($caller);
+    $authors = [];
+    $out = [];
+    foreach ($rows as $r) {
+        $id = (int) $r['id'];
+        $cid = (int) $r['coordinator_id'];
+        $authors[$cid] ??= person_json('coordinator', $cid);
+        $reactions = [];
+        foreach (REACTIONS as $t) $reactions[$t] = $counts[$id][$t] ?? 0;
+        $updated = $r['updated_at'] ?? $r['created_at'];
+        $out[] = add_urls([
+            'id' => $id,
+            'coordinator_id' => $cid,
+            'coordinator' => $authors[$cid],
+            'title' => $r['title'] ?? null,
+            'text' => $r['body'],
+            'image' => $r['image'] ?? null,
+            'audience' => $r['audience'],
+            'pinned' => (int) $r['is_pinned'] === 1,
+            'created_at' => $r['created_at'],
+            'updated_at' => $updated,
+            'edited' => $updated !== $r['created_at'],
+            'reactions' => $reactions,
+            'reaction_count' => array_sum($reactions),
+            'my_reaction' => $mine[$id] ?? null,
+            'comment_count' => $counts[$id]['comment'] ?? 0,
+            'is_following' => in_array($cid, $following, true),
+            'is_mine' => $caller['type'] === 'coordinator' && $caller['id'] === $cid,
+        ]);
+    }
+    return $out;
+}
+
+function post_json(array $row, array $caller): array
+{
+    return posts_json([$row], $caller)[0];
+}
+
+/** Comment JSON: author card, text, edited, can_edit (author), can_delete (author or the post's coordinator). */
+function comment_json(array $c, array $caller, int $postOwner): array
+{
+    $mine = $c['user_type'] === $caller['type'] && (int) $c['user_id'] === $caller['id'];
+    $updated = $c['updated_at'] ?? $c['created_at'];
+    return [
+        'id' => (int) $c['id'],
+        'post_id' => (int) $c['post_id'],
+        'user' => person_json($c['user_type'], (int) $c['user_id']),
+        'text' => $c['comment_text'],
+        'created_at' => $c['created_at'],
+        'updated_at' => $updated,
+        'edited' => $updated !== $c['created_at'],
+        'can_edit' => $mine,
+        'can_delete' => $mine || ($caller['type'] === 'coordinator' && $caller['id'] === $postOwner),
+    ];
 }
 
 /** Audiences a caller can read. */

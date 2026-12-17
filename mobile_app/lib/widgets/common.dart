@@ -92,6 +92,18 @@ class Pill extends StatelessWidget {
   }
 }
 
+/// Blue verified badge (every coordinator).
+class VerifiedBadge extends StatelessWidget {
+  final double size;
+  const VerifiedBadge({super.key, this.size = 16});
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: 'Verified coordinator',
+        child: Icon(Icons.verified_rounded, size: size, color: Theme.of(context).colorScheme.primary),
+      );
+}
+
 /// Small icon + text (meta information on cards).
 class IconText extends StatelessWidget {
   final IconData icon;

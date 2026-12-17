@@ -4,6 +4,7 @@ import '../../models/models.dart';
 import '../../services/repository.dart';
 import '../../utils/ui.dart';
 import '../../widgets/common.dart';
+import 'posts_screen.dart';
 import '../../services/data_sync.dart';
 
 /// Notifications grouped Today / Earlier. Swipe (or tap) to mark as read.
@@ -68,7 +69,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> with AutoRefr
         'placement' => Icons.work_outline_rounded,
         'progress' => Icons.event_note_outlined,
         'evaluation' => Icons.workspace_premium_outlined,
-        'announcement' => Icons.campaign_outlined,
+        'post' => Icons.dynamic_feed_outlined,
         _ => Icons.person_outline_rounded,
       };
 
@@ -127,7 +128,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> with AutoRefr
     final card = Card(
       color: n.isRead ? null : Color.alphaBlend(cs.primary.withValues(alpha: 0.06), cs.surface),
       child: InkWell(
-        onTap: () => _markRead(n),
+        onTap: () {
+          _markRead(n);
+          if (n.type == 'post') {
+            Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => n.refId != null ? PostDetailScreen(postId: n.refId!) : const PostsScreen()));
+          }
+        },
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(

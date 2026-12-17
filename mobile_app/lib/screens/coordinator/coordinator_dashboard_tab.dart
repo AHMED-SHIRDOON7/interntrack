@@ -8,7 +8,7 @@ import '../../utils/ui.dart';
 import '../../widgets/app_shell.dart';
 import '../../widgets/charts.dart';
 import '../../widgets/common.dart';
-import '../common/announcements_screen.dart';
+import '../common/posts_screen.dart';
 import 'categories_screen.dart';
 import 'companies_screen.dart';
 import 'internships_admin_screen.dart';
@@ -180,8 +180,8 @@ class _CoordinatorDashboardTabState extends State<CoordinatorDashboardTab> with 
                 _link(Icons.star_outline_rounded, 'Internships', 'Feature or unfeature vacancies',
                     () => _push(const InternshipsAdminScreen())),
                 const Divider(indent: 16, endIndent: 16, height: 1),
-                _link(Icons.campaign_outlined, 'Announcements', 'Post, edit, pin and delete announcements',
-                    () => _push(const AnnouncementsScreen())),
+                _link(Icons.dynamic_feed_outlined, 'Posts', 'Share updates, pin, see reactions and comments',
+                    () => _push(const PostsScreen())),
               ]),
             ),
           ];

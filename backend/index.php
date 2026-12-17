@@ -1,7 +1,7 @@
 <?php
 // =============================================================
 //  InternTrack - REST API entry point (SPEC v2, docs/SPEC.md section 5)
-//  Example URL:  http://localhost/internship_api/index.php/announcements
+//  Example URL:  http://localhost/internship_api/index.php/posts
 // =============================================================
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate'); // API data is never cached
@@ -42,6 +42,6 @@ if ($path === '') {
     $path = substr($uri, strlen($base));
     $path = preg_replace('#^/index\.php#', '', $path);
 }
-if (isset($_GET['route'])) $path = $_GET['route'];   // fallback ?route=/announcements
+if (isset($_GET['route'])) $path = $_GET['route'];   // fallback ?route=/posts
 
 $router->dispatch($_SERVER['REQUEST_METHOD'], $path ?: '/');

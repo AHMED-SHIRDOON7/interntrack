@@ -236,27 +236,140 @@ void main() {
     expect((call('GET', '/approvals', coord, null, {'entity_type': 'placement'}).body['data'] as List).any((a) => a['entity_id'] == 5), false);
   });
 
-  // ---------------- Announcements module ----------------
-  test('announcements: audience filter, pinned first, CRUD only for coordinator', () {
+  // ---------------- Posts module (Facebook-style) ----------------
+  test('posts: audience filter, pinned first, pagination, coordinator-only + owner-only actions', () {
     final hodan = login('student@internship.so', 'student');
-    final list = (call('GET', '/announcements', hodan).body['data'] as List).cast<Map>();
-    expect(list.map((a) => a['id']), [2, 1]); // pinned first, no companies-only
-    expect(call('GET', '/announcements/3', hodan).statusCode, 403);
-    expect(call('PUT', '/announcements/1', hodan, {'is_pinned': 1}).statusCode, 403);
+    Map page(String? token, [Map<String, String>? q]) => call('GET', '/posts', token, null, q).body['data'] as Map;
+    final feed = page(hodan);
+    expect((feed['items'] as List).map((p) => p['id']), [2, 1]); // pinned first, no companies-only post
+    expect(feed['total'], 2);
+    final first = (feed['items'] as List).first as Map;
+    expect(first['coordinator']['verified'], true);
+    expect(first.keys, containsAll(['text', 'image_url', 'audience', 'pinned', 'reactions', 'my_reaction', 'comment_count', 'is_following']));
+    expect(call('GET', '/posts/3', hodan).statusCode, 403);
+    final paged = page(hodan, {'page': '1', 'per_page': '1'});
+    expect(paged['has_more'], true);
+    expect((page(hodan, {'page': '2', 'per_page': '1'})['items'] as List).single['id'], 1);
+    expect(call('GET', '/posts', hodan, null, {'per_page': '99'}).statusCode, 422);
 
-    final coord = login('coordinator@agency.so', 'coordinator', 'admin123');
-    expect(call('PUT', '/announcements/1', coord, {}).statusCode, 422);
-    expect(call('PUT', '/announcements/1', coord, {'audience': 'nobody'}).statusCode, 422);
-    expect(call('PUT', '/announcements/3', coord, {'is_pinned': 1}).body['data']['is_pinned'], 1);
-    final created = call('POST', '/announcements', coord, {'title': 'Exam break', 'body': 'Offices closed next week.', 'audience': 'companies', 'is_pinned': true});
-    expect(created.statusCode, 201);
+    // only coordinators publish; only the author edits / pins / deletes
+    expect(call('POST', '/posts', hodan, {'text': 'Hello'}).statusCode, 403);
+    expect(call('PUT', '/posts/1', hodan, {'text': 'x'}).statusCode, 403);
+    expect(call('POST', '/posts/1/pin', hodan).statusCode, 403);
+    expect(call('DELETE', '/posts/1', hodan).statusCode, 403);
     final co = login('company@internship.so', 'company');
-    final forCompany = (call('GET', '/announcements', co).body['data'] as List).cast<Map>();
-    expect(forCompany.first['is_pinned'], 1);
-    expect(forCompany.any((a) => a['audience'] == 'students'), false);
+    expect(call('POST', '/posts', co, {'text': 'Hello'}).statusCode, 403);
+    final k1 = login('coordinator@agency.so', 'coordinator', 'admin123');
+    final k2 = login('coordinator2@agency.so', 'coordinator', 'admin123');
+    expect(call('PUT', '/posts/1', k2, {'text': 'Not mine'}).statusCode, 403);
+    expect(call('POST', '/posts', k1, {'text': ''}).statusCode, 422);
+    expect(call('POST', '/posts', k1, {'text': 'x', 'audience': 'nobody'}).statusCode, 422);
+    expect(call('PUT', '/posts/1', k1, {}).statusCode, 422);
+
+    final created = call('POST', '/posts', k1, {'text': 'Offices closed next week.', 'audience': 'companies', 'pinned': true});
+    expect(created.statusCode, 201);
     final id = created.body['data']['id'];
-    expect(call('PUT', '/announcements/$id', coord, {'title': 'Exam break (updated)'}).body['data']['title'], 'Exam break (updated)');
-    expect(call('DELETE', '/announcements/$id', coord).body['success'], true);
-    expect(call('GET', '/announcements/$id', coord).statusCode, 404);
+    expect(created.body['data']['is_mine'], true);
+    expect(((page(co)['items'] as List).first as Map)['id'], id); // pinned + newest
+    expect((page(hodan)['items'] as List).any((p) => p['id'] == id), false);
+    expect((page(k2)['items'] as List).length, 4); // coordinators see all audiences
+    final pin = call('POST', '/posts/$id/pin', k1);
+    expect(pin.body['data']['pinned'], false);
+    expect(pin.body['data']['edited'], false); // pin is not an edit
+    expect(call('PUT', '/posts/$id', k1, {'text': 'Offices closed next week (updated).'}).body['data']['text'], 'Offices closed next week (updated).');
+    expect(call('DELETE', '/posts/$id', k1).body['success'], true);
+    expect(call('GET', '/posts/$id', k1).statusCode, 404);
+  });
+
+  test('reactions: one per user, same type toggles off, other type replaces; grouped notification', () {
+    final s2 = login('student2@internship.so', 'student');
+    final k1 = login('coordinator@agency.so', 'coordinator', 'admin123');
+    Map react(String t) => call('POST', '/posts/1/react', s2, {'type': t}).body;
+    expect(call('POST', '/posts/1/react', s2, {'type': 'angry'}).statusCode, 422);
+    final before = call('GET', '/posts/1', s2).body['data'] as Map;
+    expect(before['my_reaction'], 'love'); // seed
+    var r = react('love');
+    expect(r['message'], 'Reaction removed');
+    expect(r['data']['my_reaction'], null);
+    expect(r['data']['reaction_count'], (before['reaction_count'] as int) - 1);
+    r = react('like');
+    expect(r['message'], 'Reaction added');
+    r = react('care');
+    expect(r['message'], 'Reaction changed');
+    expect(r['data']['my_reaction'], 'care');
+    expect(r['data']['reaction_count'], before['reaction_count']); // still ONE reaction from this user
+    final list = call('GET', '/posts/1/reactions', s2).body['data'] as Map;
+    expect((list['items'] as List).where((i) => i['user']['type'] == 'student' && i['user']['id'] == 2).length, 1);
+    expect(call('POST', '/posts/3/react', s2, {'type': 'like'}).statusCode, 403); // companies-only post
+
+    // grouped: several reactions → ONE unread notification for the author
+    final co = login('company@internship.so', 'company');
+    call('POST', '/posts/1/react', co, {'type': 'like'}); // replaces the seed "care"
+    final notes = (call('GET', '/notifications', k1).body['data'] as List)
+        .where((n) => n['title'] == 'New reactions on your post' && n['ref_id'] == 1)
+        .toList();
+    expect(notes.length, 1);
+    expect('${notes.single['message']}', contains('others reacted'));
+  });
+
+  test('comments: anyone who can see the post; edit own; delete own or post owner', () {
+    final hodan = login('student@internship.so', 'student');
+    final s2 = login('student2@internship.so', 'student');
+    final k1 = login('coordinator@agency.so', 'coordinator', 'admin123');
+    final k2 = login('coordinator2@agency.so', 'coordinator', 'admin123');
+    expect(call('POST', '/posts/1/comments', hodan, {'text': ''}).statusCode, 422);
+    final c = call('POST', '/posts/1/comments', hodan, {'text': 'Great news!'});
+    expect(c.statusCode, 201);
+    final cid = c.body['data']['id'];
+    expect(c.body['data']['can_edit'], true);
+    final list = (call('GET', '/posts/1/comments', s2).body['data'] as List).cast<Map>();
+    expect(list.last['text'], 'Great news!');
+    expect(list.last['can_delete'], false);
+    expect(call('GET', '/posts/1', s2).body['data']['comment_count'], list.length);
+    expect(call('PUT', '/comments/$cid', s2, {'text': 'hack'}).statusCode, 403);
+    expect(call('PUT', '/comments/$cid', k1, {'text': 'hack'}).statusCode, 403); // post owner can delete, not edit
+    final edited = call('PUT', '/comments/$cid', hodan, {'text': 'Great news, thanks!'});
+    expect(edited.body['data']['text'], 'Great news, thanks!');
+    expect(call('DELETE', '/comments/$cid', s2).statusCode, 403);
+    expect(call('DELETE', '/comments/$cid', k2).statusCode, 403); // another coordinator
+    expect(call('DELETE', '/comments/$cid', k1).body['success'], true); // the post's coordinator
+    final mine = call('POST', '/posts/1/comments', s2, {'text': 'Mine'}).body['data']['id'];
+    expect(call('DELETE', '/comments/$mine', s2).body['success'], true);
+    expect(call('POST', '/posts/3/comments', hodan, {'text': 'x'}).statusCode, 403);
+    // the post owner is notified
+    expect((call('GET', '/notifications', k1).body['data'] as List).any((n) => n['title'] == 'New comment on your post'), true);
+  });
+
+  test('follow: students/companies toggle, coordinators cannot; followers in audience get new posts', () {
+    final s2 = login('student2@internship.so', 'student');
+    final co = login('company@internship.so', 'company');
+    final k1 = login('coordinator@agency.so', 'coordinator', 'admin123');
+    final k2 = login('coordinator2@agency.so', 'coordinator', 'admin123');
+    expect(call('POST', '/coordinators/1/follow', k2).statusCode, 403);
+    final pub = call('GET', '/coordinators/1/public', s2).body['data'] as Map;
+    expect(pub['is_following'], true); // seed
+    expect(pub['verified'], true);
+    expect(pub['post_count'], 2);
+    expect((pub['posts'] as List).length, 2);
+    var f = call('POST', '/coordinators/1/follow', s2).body;
+    expect(f['data']['is_following'], false);
+    expect(f['data']['follower_count'], (pub['follower_count'] as int) - 1);
+    f = call('POST', '/coordinators/1/follow', s2).body;
+    expect(f['data']['is_following'], true);
+    expect(call('POST', '/coordinators/99/follow', s2).statusCode, 404);
+    expect(call('POST', '/coordinators/1/follow', co).body['data']['is_following'], true);
+
+    // new post for students → only student followers are notified
+    int count(String token) => (call('GET', '/notifications', token).body['data'] as List).where((n) => n['type'] == 'post').length;
+    final sBefore = count(s2), cBefore = count(co);
+    call('POST', '/posts', k1, {'text': 'Workshop on Friday', 'audience': 'students'});
+    expect(count(s2), sBefore + 1);
+    expect(count(co), cBefore);
+    call('POST', '/posts', k1, {'text': 'Hello everyone', 'audience': 'all'});
+    expect(count(co), cBefore + 1);
+    // the post card shows is_following, the public profile the new counts
+    expect(((call('GET', '/posts', co).body['data'] as Map)['items'] as List).first['is_following'], true);
+    expect(call('GET', '/coordinators/1/public', k1).body['data']['is_me'], true);
+    expect(call('PUT', '/profile', k1, {'bio': 'New bio'}).body['data']['bio'], 'New bio');
   });
 }

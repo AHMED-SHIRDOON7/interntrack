@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../widgets/app_shell.dart';
-import '../common/announcements_screen.dart';
+import '../common/posts_screen.dart';
 import 'approvals_tab.dart';
 import 'categories_screen.dart';
 import 'companies_screen.dart';
@@ -13,7 +13,7 @@ import 'students_screen.dart';
 
 /// Coordinator app. Nav per SPEC section 7: Dashboard · Approvals · Placements · Reports
 /// (indexes 0–3, used by the dashboard alerts). Drawer: Students, Companies, Categories,
-/// Internships (feature), Announcements (create / edit / pin / delete, optional image).
+/// Internships (feature), Posts (Facebook-style feed: create / edit / pin / delete, reactions, comments).
 class CoordinatorShell extends StatelessWidget {
   const CoordinatorShell({super.key});
 
@@ -32,7 +32,7 @@ class CoordinatorShell extends StatelessWidget {
         DrawerLink('Companies', Icons.business_outlined, (_) => const CompaniesScreen()),
         DrawerLink('Categories', Icons.category_outlined, (_) => const CategoriesScreen()),
         DrawerLink('Internships', Icons.star_outline_rounded, (_) => const InternshipsAdminScreen()),
-        DrawerLink('Announcements', Icons.campaign_outlined, (_) => const AnnouncementsScreen()),
+        DrawerLink('Posts', Icons.dynamic_feed_outlined, (_) => const PostsScreen()),
       ],
     );
   }

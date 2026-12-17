@@ -24,15 +24,15 @@ SET time_zone = "+00:00";
 -- --------------------------------------------------------
 
 --
--- Table structure for table `announcements`
+-- Table structure for table `posts`
 --
 
-CREATE TABLE `announcements` (
+CREATE TABLE `posts` (
   `id` int(11) NOT NULL,
   `coordinator_id` int(11) NOT NULL COMMENT 'coordinators.id',
-  `title` varchar(150) NOT NULL,
-  `body` text NOT NULL,
-  `image` varchar(255) DEFAULT NULL COMMENT 'optional banner image',
+  `title` varchar(150) DEFAULT NULL COMMENT 'optional headline',
+  `body` text NOT NULL COMMENT 'post text',
+  `image` varchar(255) DEFAULT NULL COMMENT 'optional post image',
   `audience` enum('all','students','companies') NOT NULL DEFAULT 'all',
   `is_pinned` tinyint(1) NOT NULL DEFAULT 0,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
@@ -40,11 +40,38 @@ CREATE TABLE `announcements` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
--- Dumping data for table `announcements`
+-- Dumping data for table `posts`
 --
 
-INSERT INTO `announcements` (`id`, `coordinator_id`, `title`, `body`, `image`, `audience`, `is_pinned`, `created_at`, `updated_at`) VALUES
+INSERT INTO `posts` (`id`, `coordinator_id`, `title`, `body`, `image`, `audience`, `is_pinned`, `created_at`, `updated_at`) VALUES
 (1, 2, 'Welcome to the new internship season!', 'New internship opportunities have been posted. Complete your profile and upload your CV to apply.', NULL, 'all', 1, '2026-12-15 09:30:38', '2026-12-15 09:30:38');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `interactions`
+--
+
+CREATE TABLE `interactions` (
+  `id` int(11) NOT NULL,
+  `type` enum('like','love','care','comment','follow') NOT NULL,
+  `user_type` enum('student','company','coordinator') NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `post_id` int(11) DEFAULT NULL COMMENT 'posts.id (NULL for follow)',
+  `coordinator_id` int(11) DEFAULT NULL COMMENT 'coordinators.id (follow only)',
+  `comment_text` text DEFAULT NULL COMMENT 'comment only',
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `interactions`
+--
+
+INSERT INTO `interactions` (`id`, `type`, `user_type`, `user_id`, `post_id`, `coordinator_id`, `comment_text`, `created_at`, `updated_at`) VALUES
+(1, 'follow', 'student', 2, NULL, 2, NULL, '2026-12-15 10:00:00', '2026-12-15 10:00:00'),
+(2, 'like', 'student', 2, 1, NULL, NULL, '2026-12-15 10:05:00', '2026-12-15 10:05:00'),
+(3, 'comment', 'student', 2, 1, NULL, 'Thank you! My CV is ready.', '2026-12-15 10:06:00', '2026-12-15 10:06:00');
 
 -- --------------------------------------------------------
 
@@ -170,6 +197,7 @@ CREATE TABLE `coordinators` (
   `phone` varchar(30) DEFAULT NULL,
   `password_hash` varchar(255) NOT NULL,
   `position` varchar(100) DEFAULT NULL,
+  `bio` text DEFAULT NULL COMMENT 'shown on the public coordinator profile',
   `photo` varchar(255) DEFAULT NULL COMMENT 'profile picture path',
   `cover_photo` varchar(255) DEFAULT NULL COMMENT 'Facebook-style cover path',
   `status` enum('active','blocked') NOT NULL DEFAULT 'active',
@@ -181,9 +209,9 @@ CREATE TABLE `coordinators` (
 -- Dumping data for table `coordinators`
 --
 
-INSERT INTO `coordinators` (`id`, `full_name`, `email`, `phone`, `password_hash`, `position`, `photo`, `cover_photo`, `status`, `created_at`, `updated_at`) VALUES
-(1, 'Alta', 'alta@gmail.com', '+252610000001', '$2y$10$jeVovp1uDCsjhi5pMStpjOZAUJY7Oj9w74w5w2p8iq8Fq6d8U3CaK', 'Placement Coordinator', NULL, NULL, 'active', '2026-12-15 09:30:37', '2026-12-15 10:53:18'),
-(2, 'Ilhan Abdullahi Nur', 'coordinator@agency.so', '+252610000002', '$2y$10$5y8O64rbGva/bT4MyhmcfOfyYiDbtQCWwn.l0E4kyF/NoS.8IwW9W', 'Senior Placement Officer', NULL, NULL, 'active', '2026-12-15 09:30:37', '2026-12-15 09:30:37');
+INSERT INTO `coordinators` (`id`, `full_name`, `email`, `phone`, `password_hash`, `position`, `bio`, `photo`, `cover_photo`, `status`, `created_at`, `updated_at`) VALUES
+(1, 'Alta', 'alta@gmail.com', '+252610000001', '$2y$10$jeVovp1uDCsjhi5pMStpjOZAUJY7Oj9w74w5w2p8iq8Fq6d8U3CaK', 'Placement Coordinator', 'Placement coordinator at the agency. I verify students and companies and approve internship placements.', NULL, NULL, 'active', '2026-12-15 09:30:37', '2026-12-15 10:53:18'),
+(2, 'Ilhan Abdullahi Nur', 'coordinator@agency.so', '+252610000002', '$2y$10$5y8O64rbGva/bT4MyhmcfOfyYiDbtQCWwn.l0E4kyF/NoS.8IwW9W', 'Senior Placement Officer', 'Helping students find the right internship and companies find great interns. Follow for news, workshops and deadlines.', NULL, NULL, 'active', '2026-12-15 09:30:37', '2026-12-15 09:30:37');
 
 -- --------------------------------------------------------
 
@@ -244,7 +272,7 @@ CREATE TABLE `notifications` (
   `user_id` int(11) NOT NULL,
   `title` varchar(150) NOT NULL,
   `message` text NOT NULL,
-  `type` enum('application','placement','progress','evaluation','account','announcement') NOT NULL DEFAULT 'account',
+  `type` enum('application','placement','progress','evaluation','account','post') NOT NULL DEFAULT 'account',
   `ref_id` int(11) DEFAULT NULL COMMENT 'id of the related record',
   `is_read` tinyint(1) NOT NULL DEFAULT 0,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp()
@@ -353,12 +381,22 @@ INSERT INTO `students` (`id`, `full_name`, `email`, `phone`, `password_hash`, `g
 --
 
 --
--- Indexes for table `announcements`
+-- Indexes for table `posts`
 --
-ALTER TABLE `announcements`
+ALTER TABLE `posts`
   ADD PRIMARY KEY (`id`),
-  ADD KEY `idx_announcement_audience` (`audience`),
-  ADD KEY `idx_announcement_coordinator` (`coordinator_id`);
+  ADD KEY `idx_post_audience` (`audience`),
+  ADD KEY `idx_post_coordinator` (`coordinator_id`),
+  ADD KEY `idx_post_feed` (`is_pinned`,`created_at`);
+
+--
+-- Indexes for table `interactions`
+--
+ALTER TABLE `interactions`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_interaction_post` (`post_id`,`type`),
+  ADD KEY `idx_interaction_coordinator` (`coordinator_id`,`type`),
+  ADD KEY `idx_interaction_user` (`user_type`,`user_id`);
 
 --
 -- Indexes for table `applications`
@@ -466,10 +504,16 @@ ALTER TABLE `students`
 --
 
 --
--- AUTO_INCREMENT for table `announcements`
+-- AUTO_INCREMENT for table `posts`
 --
-ALTER TABLE `announcements`
+ALTER TABLE `posts`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+
+--
+-- AUTO_INCREMENT for table `interactions`
+--
+ALTER TABLE `interactions`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
 
 --
 -- AUTO_INCREMENT for table `applications`
@@ -548,10 +592,17 @@ ALTER TABLE `students`
 --
 
 --
--- Constraints for table `announcements`
+-- Constraints for table `posts`
 --
-ALTER TABLE `announcements`
-  ADD CONSTRAINT `fk_announcement_coordinator` FOREIGN KEY (`coordinator_id`) REFERENCES `coordinators` (`id`) ON DELETE CASCADE;
+ALTER TABLE `posts`
+  ADD CONSTRAINT `fk_post_coordinator` FOREIGN KEY (`coordinator_id`) REFERENCES `coordinators` (`id`) ON DELETE CASCADE;
+
+--
+-- Constraints for table `interactions`
+--
+ALTER TABLE `interactions`
+  ADD CONSTRAINT `fk_interaction_post` FOREIGN KEY (`post_id`) REFERENCES `posts` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_interaction_coordinator` FOREIGN KEY (`coordinator_id`) REFERENCES `coordinators` (`id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `applications`

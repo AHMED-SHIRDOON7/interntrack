@@ -14,7 +14,7 @@ This file is the single source of truth. Frontend is built first on MOCK DATA, t
 |---|---|---|---|
 | `student` | Student | Yes – starts `pending`, coordinator verifies | Searches, saves, applies, attends interview, submits weekly progress reports, sees evaluation, downloads certificate |
 | `company` | Company | Yes – starts `pending`, coordinator approves | Posts vacancies, reviews applicants, schedules interviews, selects interns, reviews weekly reports, evaluates |
-| `coordinator` | Coordinator (Placement Agency) | No – seeded accounts only | Verifies students & companies, approves placements, monitors progress, manages categories & announcements, issues certificates, views reports |
+| `coordinator` | Coordinator (Placement Agency) | No – seeded accounts only | Verifies students & companies, approves placements, monitors progress, manages categories & posts (Facebook-style feed), issues certificates, views reports |
 
 - Agency name is configurable in one place: `AppConfig.agencyName` (default: "Placement Agency").
 - A `pending` user CAN log in, but sees a banner and cannot act (student cannot apply, company cannot post) until verified/approved. A `blocked` user cannot log in.
@@ -32,20 +32,20 @@ This file is the single source of truth. Frontend is built first on MOCK DATA, t
 8. **Placement Management** – company selects applicant ⇒ placement `pending_approval` ⇒ coordinator approves (⇒ `ongoing`) or rejects; company sets workplace supervisor; completion/termination.
 9. **Progress Tracking** – weekly progress reports by student; company reviews (approve / needs revision + comment); coordinator comments & monitors (flags placements with no report for 7+ days).
 10. **Evaluation & Certificate** – company evaluates on 5 criteria (1–5); coordinator issues certificate (certificate_no) for completed placements with an evaluation; student downloads/shares certificate PDF.
-11. **Notifications & Announcements** – automatic notifications for every event; coordinator posts announcements to all / students / companies.
+11. **Notifications & Posts** – automatic notifications for every event; Facebook-style **Posts** (the former announcements): coordinators publish to everyone / students / companies (optional image, pin); everyone who can see a post reacts (like / love / care) and comments; students and companies follow coordinators (followers get a notification for new posts); public coordinator profile with bio, followers, posts and a blue verified badge.
 12. **Reports & Dashboard** – per-role dashboards; coordinator reports with charts (placements per category, per company, status distribution, monthly trend) and PDF export.
 
-## 3. Database (13 tables)
+## 3. Database (14 tables)
 
-Database name: `internship_db`. **ALL tables now exist in MySQL** (15 Dec 2026): run order `database/01_approvals_placements_announcements.sql` then `database/02_full_schema.sql` (13 tables, 15 foreign keys, seed). An older database that still has `api_tokens`: run `database/03_remove_api_tokens.sql` (17 Dec 2026, login switched to JWT — no token table). `database/02_core_tables.sql` is SUPERSEDED – do not run it.
+Database name: `internship_db`. **ALL tables now exist in MySQL** (15 Dec 2026): run order `database/01_approvals_placements_announcements.sql` then `database/02_full_schema.sql` (14 tables, 17 foreign keys, seed). Upgrading an older database: `database/03_remove_api_tokens.sql` (17 Dec 2026, login switched to JWT — no token table), then `database/04_posts_interactions.sql` (announcements → posts, new `interactions`, `coordinators.bio`, notification type `post`). `database/02_core_tables.sql` is SUPERSEDED – do not run it.
 
-**Photos (every actor has a profile picture AND a Facebook-style cover photo):** `coordinators.photo, cover_photo` · `students.photo, cover_photo` · `companies.logo, cover_photo`. Extra columns: students `date_of_birth, address`; internships `cover_image`; applications `attach_cv`; progress_reports `attachment`; announcements `image`; notifications `ref_id`; most tables `updated_at`. Files are stored on the server under `uploads/{avatars|covers|logos|cv|internships|announcements|reports}/` and the DB keeps the relative path; API responses return a full URL in `*_url` keys (e.g. `photo_url`, `cover_photo_url`).
+**Photos (every actor has a profile picture AND a Facebook-style cover photo):** `coordinators.photo, cover_photo` · `students.photo, cover_photo` · `companies.logo, cover_photo`. Extra columns: students `date_of_birth, address`; internships `cover_image`; applications `attach_cv`; progress_reports `attachment`; posts `image`; coordinators `bio`; notifications `ref_id`; most tables `updated_at`. Files are stored on the server under `uploads/{avatars|covers|logos|cv|internships|posts|reports}/` and the DB keeps the relative path; API responses return a full URL in `*_url` keys (e.g. `photo_url`, `cover_photo_url`).
 
-**Real seed accounts (MySQL):** `alta@gmail.com / 123` exists as coordinator, student AND company (pick the role at login) · `coordinator@agency.so / admin123` · `student@internship.so / password123` · `company@internship.so / password123`. 8 categories, 1 announcement. All other tables are empty – data is created through the app.
+**Real seed accounts (MySQL):** `alta@gmail.com / 123` exists as coordinator, student AND company (pick the role at login) · `coordinator@agency.so / admin123` · `student@internship.so / password123` · `company@internship.so / password123`. 8 categories, 1 post (by coordinator@agency.so; Hodan follows that coordinator, likes and comments on the post). All other tables are empty – data is created through the app.
 
 All tables have `id INT PK AUTO_INCREMENT` and `created_at TIMESTAMP` unless noted.
 
-1. **coordinators**: full_name, email (unique), phone, password_hash, position, photo, status(active|blocked)
+1. **coordinators**: full_name, email (unique), phone, password_hash, position, bio (public profile), photo, cover_photo, status(active|blocked)
 2. **students**: full_name, email (unique), phone, password_hash, gender, institution, faculty, department, level (1–6), gpa (0–4), skills (comma text), bio, cv_file, photo, status(pending|verified|blocked)
 3. **companies**: company_name, contact_person, email (unique), phone, password_hash, industry, address, website, description, logo, status(pending|approved|blocked)
 4. **categories**: name, icon (Material icon key, e.g. `computer`), color (hex), is_active
@@ -55,9 +55,10 @@ All tables have `id INT PK AUTO_INCREMENT` and `created_at TIMESTAMP` unless not
 8. **progress_reports**: placement_id FK, week_no, report_date, tasks, skills_learned, challenges, hours, status(submitted|approved|needs_revision), company_comment, coordinator_comment. UNIQUE(placement_id, week_no)
 9. **evaluations**: placement_id FK UNIQUE, punctuality, teamwork, technical_skills, communication, attitude (each 1–5), overall_score (% = avg/5*100), recommendation(highly_recommended|recommended|not_recommended), comments
 10. **saved_internships**: student_id FK, internship_id FK, UNIQUE pair
-11. **notifications**: user_type(student|company|coordinator), user_id, title, message, type(application|placement|progress|evaluation|account|announcement), is_read
-12. **announcements**: coordinator_id FK, title, body, audience(all|students|companies)
-13. **approvals**: entity_type(student|company|placement), entity_id, status(pending|approved|rejected), note, reviewed_by (coordinators.id), reviewed_at, updated_at – one row per approval request; it is the audit trail behind the student/company/placement status fields. announcements also has `is_pinned` and `updated_at`; placements also has `updated_at`.
+11. **notifications**: user_type(student|company|coordinator), user_id, title, message, type(application|placement|progress|evaluation|account|post), ref_id, is_read
+12. **posts** (the former announcements, renamed 17 Dec 2026 – rows, columns and image kept): coordinator_id FK (CASCADE), title (optional headline), body (the post text, API key `text`), image, audience(all|students|companies), is_pinned, updated_at. Indexes: audience, coordinator_id, (is_pinned, created_at)
+13. **approvals**: entity_type(student|company|placement), entity_id, status(pending|approved|rejected), note, reviewed_by (coordinators.id), reviewed_at, updated_at – one row per approval request; it is the audit trail behind the student/company/placement status fields. placements also has `updated_at`.
+14. **interactions**: type(like|love|care|comment|follow), user_type(student|company|coordinator), user_id, post_id FK posts NULL (CASCADE; NULL for follow), coordinator_id FK coordinators NULL (CASCADE; follow only), comment_text (comment only), created_at, updated_at. Indexes (post_id, type), (coordinator_id, type), (user_type, user_id). One table for reactions, comments and follows; "one reaction per user per post" and "one follow per user per coordinator" are enforced by the API (in a transaction).
 
 *No session/token table:* login tokens are stateless JWTs (section 5 "Authentication"); the former `api_tokens` table was dropped.
 
@@ -71,6 +72,11 @@ All tables have `id INT PK AUTO_INCREMENT` and `created_at TIMESTAMP` unless not
 - Progress % = approved reports / duration_weeks × 100 (max 100).
 - Evaluation only by the placement's company, once (can be updated). Certificate only when placement `completed` AND evaluation exists; certificate_no format `ITP-YYYY-0001`.
 - Every event creates a notification for the affected user(s). Coordinators are notified of new registrations and selections.
+- **Posts:** only coordinators create posts; only the coordinator who wrote a post edits, pins / unpins, changes the image or deletes it (others 403; deleting removes its reactions and comments). Students see audience `all` + `students`, companies `all` + `companies`, coordinators everything (403 on a single post / reaction / comment outside the caller's audience). Feed order: pinned first, then newest. Pin-only changes do not mark a post as edited.
+- **Reactions:** like | love | care, max ONE per user per post: the same type again removes it, another type replaces it. Any logged-in user who can see the post (coordinators too).
+- **Comments:** any logged-in user who can see the post (≤ 1000 chars). The author edits / deletes own comments; the coordinator who owns the post can delete (not edit) any comment on it.
+- **Follow:** students and companies follow / unfollow a coordinator (toggle; one row per user per coordinator); coordinators cannot follow (403).
+- **Post notifications:** a new post notifies the author's followers inside the audience (not blocked), type `post`, ref_id = post id. A new comment notifies the post's coordinator (not for own comments). Reactions are grouped: ONE unread "New reactions on your post" notification per post, updated in place ("Hodan and 3 others reacted to your post") instead of one per reaction. Every coordinator shows a blue verified badge.
 
 ## 5. API (mock and PHP must match exactly)
 
@@ -94,10 +100,9 @@ A JSON body that cannot be parsed → 422 "Invalid JSON body …".
 - PUT `/profile` (role-specific fields) · PUT `/profile/password` {current_password, new_password}
 - POST `/profile/photo` · POST `/student/cv` (multipart in PHP; mock stores the file name)
 
-**Dashboard / notifications / announcements**
+**Dashboard / notifications**
 - GET `/dashboard` (role-specific counts, incl. unread_notifications)
 - GET `/notifications` · PUT `/notifications/{id}/read` · PUT `/notifications/read-all`
-- GET `/announcements` (filtered by audience) · POST `/announcements` · DELETE `/announcements/{id}` (coordinator)
 
 **Categories**
 - GET `/categories` (with open_internships count) · POST `/categories` · PUT `/categories/{id}` · DELETE `/categories/{id}` (coordinator)
@@ -126,8 +131,8 @@ A JSON body that cannot be parsed → 422 "Invalid JSON body …".
 
 **Uploads (multipart/form-data, field `file`; max 5 MB images jpg/png/webp, 10 MB PDF)**
 - POST `/profile/photo` · POST `/profile/cover` (any role; company photo = logo) · DELETE `/profile/photo` · DELETE `/profile/cover`
-- POST `/student/cv` (PDF) · POST `/internships/{id}/cover` (company owner) · POST `/announcements/{id}/image` (coordinator) · POST `/progress/{id}/attachment` (student owner)
-- DELETE `/internships/{id}/cover` (company owner) · DELETE `/announcements/{id}/image` (coordinator)
+- POST `/student/cv` (PDF) · POST `/internships/{id}/cover` (company owner) · POST `/posts/{id}/image` (post owner) · POST `/progress/{id}/attachment` (student owner)
+- DELETE `/internships/{id}/cover` (company owner) · DELETE `/posts/{id}/image` (post owner)
 - Returns the updated object with `*_url`. Old file is deleted when replaced.
 - Every file key gets a full URL next to it: `photo_url, cover_photo_url, logo_url, cv_file_url, cover_image_url, image_url, attachment_url, company_logo_url, student_photo_url, student_cv_url`; companies (and company users) also get `photo_url` (= logo). Notifications carry `ref_id` (id of the related application / placement / internship / account).
 
@@ -141,7 +146,7 @@ A JSON body that cannot be parsed → 422 "Invalid JSON body …".
 - PUT `/approvals/{id}` {status: approved|rejected|pending, note} (coordinator) – updates the approval row AND the entity: approved: student→verified, company→approved, placement→ongoing; rejected: student/company stay pending and see the note, placement→rejected (same rules as Section 4) and notifies the owner
 - DELETE `/approvals/{id}` (coordinator; only approved/rejected rows – history clean-up)
 - Rules: only the latest row of an entity can be changed (else 409); same status again → 409; `rejected` needs a note (422); a blocked account cannot be changed here (409); a placement can be reopened (`pending`) only from `rejected` and only if the student is free and slots remain (409). GET `/approvals/{id}`: coordinator, or the student/company it concerns.
-- Extra JSON keys: approvals rows → `reviewer_name, is_latest, display_name, subtitle, email, photo, entity_status` (+ placement: `student_id, company_id, internship_title, company_name, category_icon, category_color`), detail adds `entity`; user/me → `approval_status, approval_note`; placements → `updated_at, approval_id, approval_status, approval_note`; announcements → `is_pinned, updated_at, coordinator_name`.
+- Extra JSON keys: approvals rows → `reviewer_name, is_latest, display_name, subtitle, email, photo, entity_status` (+ placement: `student_id, company_id, internship_title, company_name, category_icon, category_color`), detail adds `entity`; user/me → `approval_status, approval_note`; placements → `updated_at, approval_id, approval_status, approval_note`; coordinator user/me → `bio, verified: true`.
 - GET `/my/approvals` (student or company: their own approval history, incl. placements)
 - Approval rows are created automatically: student registers (student), company registers (company), company selects an applicant (placement).
 
@@ -150,8 +155,15 @@ A JSON body that cannot be parsed → 422 "Invalid JSON body …".
 - DELETE `/placements/{id}` (coordinator; only `rejected` placements; also removes its approvals, reports and evaluation)
 - PUT `/placements/{id}`: at least one key (422); end_date after start_date (422); workplace_supervisor ≤ 120 chars; company not owner → 403; company on completed/terminated/rejected → 409.
 
-**Announcements (module) – extra**
-- GET `/announcements/{id}` (403 if not for the caller's audience) · PUT `/announcements/{id}` {title, body, audience, is_pinned} (coordinator; any subset, 422 if empty) · POST also accepts `is_pinned` · pinned first, then newest · create/update notify the audience (pin-only changes do not)
+**Posts (Facebook-style; replaces Announcements)** — rules in Section 4
+- GET `/posts?page=1&per_page=10&coordinator_id=` (per_page 1–50) → `{items, page, per_page, total, has_more}`; pinned first, then newest; caller's audience only
+- Post JSON: `id, coordinator_id, coordinator {type, id, name, photo_url, position, verified: true}, title, text, image, image_url, audience, pinned (bool), created_at, updated_at, edited, reactions {like, love, care}, reaction_count, my_reaction (null|like|love|care), comment_count, is_following, is_mine`
+- GET `/posts/{id}` · POST `/posts` {text, title?, audience?=all, pinned?} (coordinator → 201, followers notified) · PUT `/posts/{id}` {text?, title?, audience?, pinned?} (owner; 422 if empty) · DELETE `/posts/{id}` (owner) · POST `/posts/{id}/pin` (owner; toggles → "Post pinned to the top" / "Post unpinned")
+- POST `/posts/{id}/react` {type: like|love|care} → the updated post; message "Reaction added" / "Reaction changed" / "Reaction removed" · GET `/posts/{id}/reactions` → `{reactions {like, love, care}, total, items [{id, type, user, created_at}]}` (newest first)
+- GET `/posts/{id}/comments` (oldest first) → `[{id, post_id, user {type, id, name, photo_url, verified}, text, created_at, updated_at, edited, can_edit, can_delete}]` · POST `/posts/{id}/comments` {text} → 201 · PUT `/comments/{id}` {text} (author) · DELETE `/comments/{id}` (author or the post's coordinator)
+- GET `/coordinators/{id}/public?per_page=` (any role; 404 if blocked/unknown) → `{id, full_name, position, bio, photo, photo_url, cover_photo, cover_photo_url, cover_url, verified: true, follower_count, post_count, is_following, is_me, can_follow, posts [first page, caller's audience], has_more_posts, created_at}`
+- POST `/coordinators/{id}/follow` (student | company; toggle) → `{coordinator_id, is_following, follower_count}`; message "You are now following …" / "You unfollowed …"
+- PUT `/profile` (coordinator) also accepts `bio` (≤ 1000)
 
 **Coordinator management**
 - GET `/coordinator/students?status=&q=` · PUT `/coordinator/students/{id}/status` {verified|blocked}
@@ -167,24 +179,24 @@ A JSON body that cannot be parsed → 422 "Invalid JSON body …".
 - **Typography:** Poppins (google_fonts). Rounded corners 20 cards / 14 inputs; soft shadows; glassy gradient hero cards.
 - **Motion (flutter_animate + built-in):** Hero animation from card to detail, fade/slide page transitions, staggered list entrance, animated counters on stats, animated progress rings, shimmer skeletons, bouncy press effect on cards/buttons, animated bottom nav indicator.
 - **Splash:** ONE screen only – animated logo + app name + thin loading bar for ~1 second, then auto-continues; tapping anywhere ("Tap to continue") skips immediately. No onboarding slides.
-- **App shell (all roles):** AppBar (title + subtitle, notification bell with badge, avatar menu), bottom NavigationBar, Navigation Drawer (gradient header with avatar, name, email, role badge; role menu; Announcements; Settings; dark-mode switch; About; Logout).
+- **App shell (all roles):** AppBar (title + subtitle, notification bell with badge, avatar menu), bottom NavigationBar, Navigation Drawer (gradient header with avatar, name, email, role badge; role menu; Posts; Settings; dark-mode switch; About; Logout).
 - **UI language:** ENGLISH ONLY. Every visible text (labels, buttons, hints, validation messages, snackbars, dialogs, empty states, notifications, mock data, PDF certificate, API messages) is in clear professional English. No Somali text anywhere in the app.
 
 ## 7. Screens
 
-**Common:** Splash · Login (role segmented control; test-account chips in mock mode) · Register Student (stepper: account → education → skills/CV) · Register Company (stepper) · Pending-verification banner/screen · Notifications (grouped Today / Earlier, swipe to mark read) · Announcements · Profile view · Edit profile · Change password · Settings · About.
+**Common:** Splash · Login (role segmented control; test-account chips in mock mode) · Register Student (stepper: account → education → skills/CV) · Register Company (stepper) · Pending-verification banner/screen · Notifications (grouped Today / Earlier, swipe to mark read; a post notification opens the post) · Posts feed (Facebook-style cards: avatar + name + blue badge + Follow + time + pinned chip, text with See more, image, reaction icons + count, "N comments", Like (long-press: like / love / care picker) and Comment buttons; owner ⋮ edit / pin / delete; comments sheet; reactions sheet; infinite scroll) · Coordinator public profile (cover, photo, name + badge, position, bio, followers, posts, Follow / Following, their posts) · Profile view · Edit profile · Change password · Settings · About.
 
 **Student** (nav: Home · Explore · Applications · My Internship):
-Home (greeting, profile-completion card, announcement banner, category grid with colored icons, Featured swipeable carousel with page indicator, Newest list) · Explore (search, filter bottom sheet, category chips, sort) · Category page · Internship detail (Hero header with category color, company card, info chips, description, requirements, Save + Apply sticky bar) · Apply sheet · Saved · Applications (status tabs, timeline incl. interview card with date/location) · My Internship (progress ring, company & workplace supervisor, weekly reports list, add/edit report, evaluation card, certificate card with Download/Share PDF) · CV screen.
+Home (greeting, profile-completion card, latest-post banner, category grid with colored icons, Featured swipeable carousel with page indicator, Newest list) · Explore (search, filter bottom sheet, category chips, sort) · Category page · Internship detail (Hero header with category color, company card, info chips, description, requirements, Save + Apply sticky bar) · Apply sheet · Saved · Applications (status tabs, timeline incl. interview card with date/location) · My Internship (progress ring, company & workplace supervisor, weekly reports list, add/edit report, evaluation card, certificate card with Download/Share PDF) · CV screen.
 
 **Company** (nav: Dashboard · Vacancies · Applicants · Interns):
 Dashboard (stat cards, applicants-per-vacancy chart, quick actions) · Vacancies list + create/edit form (category picker with icons) · Applicants pipeline (tabs: New, Shortlisted, Interview, Selected, Rejected) · Applicant profile (skills, GPA, institution, CV, cover letter) with actions · Schedule-interview sheet (date + time pickers, location/link, note) · Interns list · Placement detail (set workplace supervisor, review weekly reports, evaluate with 5 sliders + recommendation, mark completed/terminated).
 
-**Coordinator** (nav: Dashboard · Approvals · Placements · Reports; drawer adds Students, Companies, Categories, Announcements):
-Dashboard (stat cards, charts, alerts: pending approvals, inactive placements) · Approvals center (tabs: Students, Companies, Placements – approve/reject with note) · Placements monitor (filters, "no report 7+ days" flag) · Placement detail (comment on reports, complete, issue certificate) · Students management · Companies management · Categories CRUD (icon picker + color picker) · Announcements CRUD · Reports (charts + export PDF).
+**Coordinator** (nav: Dashboard · Approvals · Placements · Reports; drawer adds Students, Companies, Categories, Internships, Posts):
+Dashboard (stat cards, charts, alerts: pending approvals, inactive placements) · Approvals center (tabs: Students, Companies, Placements – approve/reject with note) · Placements monitor (filters, "no report 7+ days" flag) · Placement detail (comment on reports, complete, issue certificate) · Students management · Companies management · Categories CRUD (icon picker + color picker) · Posts (composer card, create / edit / pin / delete own posts, optional image; reactions + comments) · Own public profile (View public profile; bio in Edit profile) · Reports (charts + export PDF).
 
 ## 8. Mock data (seed)
 
 - Test accounts: `coordinator@agency.so / admin123`, `student@internship.so / password123`, `company@internship.so / password123` (all active/verified/approved), plus 1 pending student and 1 pending company.
-- 8 categories (Section 6), 6 fictional Somali companies, 12 students from several universities, 15 internships across categories (3 featured, 1 expired, 1 closed), applications in every status (incl. 2 interviews scheduled), placements: 1 pending_approval, 2 ongoing (with progress reports in all statuses), 1 completed with evaluation and certificate, notifications and 3 announcements.
+- 8 categories (Section 6), 6 fictional Somali companies, 12 students from several universities, 15 internships across categories (3 featured, 1 expired, 1 closed), applications in every status (incl. 2 interviews scheduled), placements: 1 pending_approval, 2 ongoing (with progress reports in all statuses), 1 completed with evaluation and certificate, notifications, 3 posts with reactions + comments, and follows (Hodan and student2 follow coordinator 1, Geeska Tech follows coordinator 2).
 - Mock state lives in memory (resets on restart), ~400 ms delay, enforces every rule in Section 4.

@@ -59,7 +59,7 @@ class Roles {
 class Coordinator {
   final int id;
   final String fullName, email, status;
-  final String? phone, position, photo, coverPhoto, createdAt;
+  final String? phone, position, bio, photo, coverPhoto, createdAt;
 
   Coordinator({
     required this.id,
@@ -68,6 +68,7 @@ class Coordinator {
     this.status = 'active',
     this.phone,
     this.position,
+    this.bio,
     this.photo,
     this.coverPhoto,
     this.createdAt,
@@ -80,6 +81,7 @@ class Coordinator {
         status: _s(j['status'], 'active'),
         phone: _sn(j['phone']),
         position: _sn(j['position']),
+        bio: _sn(j['bio']),
         photo: _media(j, 'photo'),
         coverPhoto: _media(j, 'cover_photo'),
         createdAt: _sn(j['created_at']),
@@ -768,44 +770,264 @@ class AppNotification {
 }
 
 // -------------------------------------------------------------
-//  12. announcements
+//  12. posts (Facebook-style; the former announcements)
+//  14. interactions: reactions, comments, follows
 // -------------------------------------------------------------
-class Announcement {
+class Reactions {
+  Reactions._();
+  static const like = 'like';
+  static const love = 'love';
+  static const care = 'care';
+  static const all = [like, love, care];
+}
+
+/// Small public card of any account (post author, commenter, reactor).
+class PersonRef {
+  final String type; // student | company | coordinator
+  final int id;
+  final String name;
+  final String? photo, position;
+
+  /// Coordinators are always verified (blue badge).
+  final bool verified;
+
+  const PersonRef({required this.type, required this.id, required this.name, this.photo, this.position, this.verified = false});
+
+  bool get isCoordinator => type == Roles.coordinator;
+
+  factory PersonRef.fromJson(Map<String, dynamic> j) => PersonRef(
+        type: _s(j['type'], Roles.coordinator),
+        id: _i(j['id']),
+        name: _s(j['name'], 'Unknown'),
+        photo: _media(j, 'photo'),
+        position: _sn(j['position']),
+        verified: _b(j['verified']),
+      );
+}
+
+class Post {
   final int id, coordinatorId;
-  final String title, body, audience;
-  final bool isPinned;
-  final String? coordinatorName, createdAt, updatedAt;
+  final PersonRef coordinator;
+  final String? title;
+  final String text, audience;
 
-  /// Optional banner image (full URL, or local path in demo mode).
+  /// Optional image (full URL, or local path in demo mode).
   final String? image;
+  final bool pinned, edited, isFollowing, isMine;
+  final String? createdAt, updatedAt;
 
-  Announcement({
+  /// like / love / care → count.
+  final Map<String, int> reactions;
+  final int reactionCount, commentCount;
+  final String? myReaction;
+
+  const Post({
     required this.id,
     required this.coordinatorId,
-    required this.title,
-    required this.body,
+    required this.coordinator,
+    required this.text,
+    this.title,
     this.audience = 'all',
-    this.isPinned = false,
-    this.coordinatorName,
+    this.image,
+    this.pinned = false,
+    this.edited = false,
+    this.isFollowing = false,
+    this.isMine = false,
     this.createdAt,
     this.updatedAt,
-    this.image,
+    this.reactions = const {},
+    this.reactionCount = 0,
+    this.commentCount = 0,
+    this.myReaction,
   });
 
-  /// true when the announcement was edited after it was published.
-  bool get isEdited => updatedAt != null && createdAt != null && updatedAt != createdAt;
+  /// Reaction types used on this post, most used first (for the icon row).
+  List<String> get topReactions {
+    final l = Reactions.all.where((t) => (reactions[t] ?? 0) > 0).toList()
+      ..sort((a, b) => (reactions[b] ?? 0).compareTo(reactions[a] ?? 0));
+    return l;
+  }
 
-  factory Announcement.fromJson(Map<String, dynamic> j) => Announcement(
+  Post copyWith({bool? isFollowing, int? commentCount}) => Post(
+        id: id,
+        coordinatorId: coordinatorId,
+        coordinator: coordinator,
+        text: text,
+        title: title,
+        audience: audience,
+        image: image,
+        pinned: pinned,
+        edited: edited,
+        isFollowing: isFollowing ?? this.isFollowing,
+        isMine: isMine,
+        createdAt: createdAt,
+        updatedAt: updatedAt,
+        reactions: reactions,
+        reactionCount: reactionCount,
+        commentCount: commentCount ?? this.commentCount,
+        myReaction: myReaction,
+      );
+
+  /// Local (optimistic) reaction toggle with the same rules as the server:
+  /// same type again = remove, another type = replace.
+  Post withReaction(String type) {
+    final r = {for (final t in Reactions.all) t: reactions[t] ?? 0};
+    String? mine;
+    if (myReaction != null) r[myReaction!] = (r[myReaction!]! - 1).clamp(0, 1 << 30);
+    if (myReaction != type) {
+      r[type] = r[type]! + 1;
+      mine = type;
+    }
+    return Post(
+      id: id,
+      coordinatorId: coordinatorId,
+      coordinator: coordinator,
+      text: text,
+      title: title,
+      audience: audience,
+      image: image,
+      pinned: pinned,
+      edited: edited,
+      isFollowing: isFollowing,
+      isMine: isMine,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
+      reactions: r,
+      reactionCount: r.values.fold(0, (a, b) => a + b),
+      commentCount: commentCount,
+      myReaction: mine,
+    );
+  }
+
+  factory Post.fromJson(Map<String, dynamic> j) {
+    final r = _m(j['reactions']) ?? {};
+    return Post(
+      id: _i(j['id']),
+      coordinatorId: _i(j['coordinator_id']),
+      coordinator: PersonRef.fromJson(_m(j['coordinator']) ?? {'id': j['coordinator_id']}),
+      title: _sn(j['title']),
+      text: _s(j['text']),
+      audience: _s(j['audience'], 'all'),
+      image: _media(j, 'image'),
+      pinned: _b(j['pinned']),
+      edited: _b(j['edited']),
+      isFollowing: _b(j['is_following']),
+      isMine: _b(j['is_mine']),
+      createdAt: _sn(j['created_at']),
+      updatedAt: _sn(j['updated_at']),
+      reactions: {for (final t in Reactions.all) t: _i(r[t])},
+      reactionCount: _i(j['reaction_count']),
+      commentCount: _i(j['comment_count']),
+      myReaction: _sn(j['my_reaction']),
+    );
+  }
+}
+
+/// One page of GET /posts.
+class PostPage {
+  final List<Post> items;
+  final int page, perPage, total;
+  final bool hasMore;
+  const PostPage({required this.items, this.page = 1, this.perPage = 10, this.total = 0, this.hasMore = false});
+
+  factory PostPage.fromJson(Map<String, dynamic> j) => PostPage(
+        items: _l(j['items']).map(Post.fromJson).toList(),
+        page: _i(j['page'], 1),
+        perPage: _i(j['per_page'], 10),
+        total: _i(j['total']),
+        hasMore: _b(j['has_more']),
+      );
+}
+
+class PostComment {
+  final int id, postId;
+  final PersonRef user;
+  final String text;
+  final String? createdAt;
+  final bool edited, canEdit, canDelete;
+
+  const PostComment({
+    required this.id,
+    required this.postId,
+    required this.user,
+    required this.text,
+    this.createdAt,
+    this.edited = false,
+    this.canEdit = false,
+    this.canDelete = false,
+  });
+
+  factory PostComment.fromJson(Map<String, dynamic> j) => PostComment(
         id: _i(j['id']),
-        coordinatorId: _i(j['coordinator_id']),
-        title: _s(j['title']),
-        body: _s(j['body']),
-        audience: _s(j['audience'], 'all'),
-        isPinned: _b(j['is_pinned']),
-        coordinatorName: _sn(j['coordinator_name']),
+        postId: _i(j['post_id']),
+        user: PersonRef.fromJson(_m(j['user']) ?? {}),
+        text: _s(j['text']),
         createdAt: _sn(j['created_at']),
-        updatedAt: _sn(j['updated_at']),
-        image: _media(j, 'image'),
+        edited: _b(j['edited']),
+        canEdit: _b(j['can_edit']),
+        canDelete: _b(j['can_delete']),
+      );
+}
+
+/// One reaction row of GET /posts/{id}/reactions.
+class PostReaction {
+  final int id;
+  final String type;
+  final PersonRef user;
+  final String? createdAt;
+  const PostReaction({required this.id, required this.type, required this.user, this.createdAt});
+
+  factory PostReaction.fromJson(Map<String, dynamic> j) => PostReaction(
+        id: _i(j['id']),
+        type: _s(j['type'], Reactions.like),
+        user: PersonRef.fromJson(_m(j['user']) ?? {}),
+        createdAt: _sn(j['created_at']),
+      );
+}
+
+/// GET /coordinators/{id}/public.
+class CoordinatorPublic {
+  final int id;
+  final String fullName;
+  final String? position, bio, photo, coverPhoto, createdAt;
+  final bool verified, isFollowing, isMe, canFollow, hasMorePosts;
+  final int followerCount, postCount;
+  final List<Post> posts;
+
+  const CoordinatorPublic({
+    required this.id,
+    required this.fullName,
+    this.position,
+    this.bio,
+    this.photo,
+    this.coverPhoto,
+    this.createdAt,
+    this.verified = true,
+    this.isFollowing = false,
+    this.isMe = false,
+    this.canFollow = false,
+    this.hasMorePosts = false,
+    this.followerCount = 0,
+    this.postCount = 0,
+    this.posts = const [],
+  });
+
+  factory CoordinatorPublic.fromJson(Map<String, dynamic> j) => CoordinatorPublic(
+        id: _i(j['id']),
+        fullName: _s(j['full_name']),
+        position: _sn(j['position']),
+        bio: _sn(j['bio']),
+        photo: _media(j, 'photo'),
+        coverPhoto: _media(j, 'cover_photo'),
+        createdAt: _sn(j['created_at']),
+        verified: j['verified'] == null || _b(j['verified']),
+        isFollowing: _b(j['is_following']),
+        isMe: _b(j['is_me']),
+        canFollow: _b(j['can_follow']),
+        hasMorePosts: _b(j['has_more_posts']),
+        followerCount: _i(j['follower_count']),
+        postCount: _i(j['post_count']),
+        posts: _l(j['posts']).map(Post.fromJson).toList(),
       );
 }
 

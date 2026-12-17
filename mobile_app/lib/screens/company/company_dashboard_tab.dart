@@ -9,12 +9,15 @@ import '../../widgets/app_shell.dart';
 import '../../widgets/charts.dart';
 import '../../widgets/common.dart';
 import 'vacancy_form_screen.dart';
+import '../common/posts_screen.dart';
+import '../../widgets/post_widgets.dart';
 import '../../services/data_sync.dart';
 
 class _DashData {
   final Map<String, dynamic> d;
   final List<Internship> vacancies;
-  _DashData(this.d, this.vacancies);
+  final Post? latestPost;
+  _DashData(this.d, this.vacancies, this.latestPost);
 }
 
 /// Company dashboard: hero, animated stat cards, applicants-per-vacancy chart, quick actions.
@@ -30,8 +33,9 @@ class _CompanyDashboardTabState extends State<CompanyDashboardTab> with AutoRefr
   late Future<_DashData> _future = _load();
 
   Future<_DashData> _load() async {
-    final r = await Future.wait([Repo.dashboard(), Repo.companyInternships()]);
-    return _DashData(r[0] as Map<String, dynamic>, r[1] as List<Internship>);
+    final r = await Future.wait([Repo.dashboard(), Repo.companyInternships(), Repo.posts(perPage: 1)]);
+    final posts = (r[2] as PostPage).items;
+    return _DashData(r[0] as Map<String, dynamic>, r[1] as List<Internship>, posts.isEmpty ? null : posts.first);
   }
 
   @override
@@ -115,6 +119,11 @@ class _CompanyDashboardTabState extends State<CompanyDashboardTab> with AutoRefr
                   color: n('pending_reports') > 0 ? cs.secondary : null,
                   onTap: () => _go(3)),
             ]),
+            if (data.latestPost != null)
+              LatestPostBanner(
+                data.latestPost!,
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PostsScreen())),
+              ),
             const SectionHeader('Quick actions', icon: Icons.bolt_rounded),
             Row(children: [
               Expanded(child: _QuickAction(icon: Icons.add_box_rounded, label: 'Post vacancy', onTap: _post)),

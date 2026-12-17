@@ -57,6 +57,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       c('full_name').text = k.fullName;
       c('phone').text = k.phone ?? '';
       c('position').text = k.position ?? '';
+      c('bio').text = k.bio ?? '';
     }
   }
 
@@ -200,6 +201,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           AppField(controller: c('phone'), label: 'Phone', icon: Icons.phone_outlined, keyboard: TextInputType.phone,
               validator: V.phone, required: true),
           AppField(controller: c('position'), label: 'Position', icon: Icons.work_outline_rounded),
+        ]),
+        FormSection(title: 'Public profile', icon: Icons.public_rounded, children: [
+          AppField(
+            controller: c('bio'),
+            label: 'Bio',
+            icon: Icons.info_outline_rounded,
+            maxLines: 4,
+            maxLength: 1000,
+            hint: 'What do you post about? Shown on your public profile.',
+          ),
         ]),
       ];
 }

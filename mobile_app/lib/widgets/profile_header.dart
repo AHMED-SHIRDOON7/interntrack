@@ -34,6 +34,9 @@ class ProfileHeader extends StatelessWidget {
   /// Extra badges after role + status.
   final List<Widget> badges;
 
+  /// Blue verified badge after the name (coordinators).
+  final bool verified;
+
   static const double coverHeight = 190;
   static const double avatarSize = 120;
 
@@ -51,6 +54,7 @@ class ProfileHeader extends StatelessWidget {
     this.actions = const [],
     this.trailing,
     this.badges = const [],
+    this.verified = false,
   });
 
   @override
@@ -181,10 +185,18 @@ class ProfileHeader extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.2)),
+              Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: name),
+                  if (verified) ...[
+                    const TextSpan(text: ' '),
+                    const WidgetSpan(alignment: PlaceholderAlignment.middle, child: VerifiedBadge(size: 22)),
+                  ],
+                ]),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.2),
+              ),
               if (subtitle != null && subtitle!.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Text(subtitle!, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: cs.onSurfaceVariant)),

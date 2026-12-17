@@ -4,7 +4,7 @@ Graduation project: **"Design and Implementation of Mobile App Internship Placem
 Stack: **Flutter** (`mobile_app/`) · **PHP REST API** (`backend/`) · **MySQL** (`database/`). App name: **InternTrack**.
 One Git repository: https://github.com/AHMED-SHIRDOON7/interntrack (**public** — never commit secrets, uploaded user files or personal settings).
 
-> **`docs/SPEC.md` is the single source of truth** (roles, modules, 13 tables, business rules, API, design, screens, seed data).
+> **`docs/SPEC.md` is the single source of truth** (roles, modules, 14 tables, business rules, API, design, screens, seed data).
 > **`docs/PROGRESS.md`** = stage checklist + automated workflow test + manual test checklist.
 > It replaced the old 4-role design: there is **no supervisor and no admin role** any more.
 
@@ -15,7 +15,7 @@ One Git repository: https://github.com/AHMED-SHIRDOON7/interntrack (**public** �
 │   ├── lib/  test/  android/
 │   └── tools/api_workflow_test.sh
 ├── backend/                   PHP REST API (index.php, .htaccess, config/, core/, routes/, uploads/, config.local.example.php)
-├── database/                  internship_db_backup.sql = full current DB (schema + seed) · 01_… / 02_full_schema.sql · 03_remove_api_tokens.sql · internship_db.sql (OLD v1)
+├── database/                  internship_db_backup.sql = full current DB (schema + seed) · 01_… / 02_full_schema.sql · 03_remove_api_tokens.sql · 04_posts_interactions.sql · internship_db.sql (OLD v1)
 ├── docs/                      SPEC.md, PROGRESS.md
 ├── README.md                  setup on a new PC
 └── CLAUDE.md                  this file (mobile_app/CLAUDE.md only points here)
@@ -23,18 +23,21 @@ One Git repository: https://github.com/AHMED-SHIRDOON7/interntrack (**public** �
 **Backend served through a junction:** Apache (XAMPP) serves `C:\xampp\htdocs\internship_api`, a directory junction
 to `C:\Users\HP\InternTrack\backend` (`mklink /J C:\xampp\htdocs\internship_api C:\Users\HP\InternTrack\backend`).
 Edit the files in `backend/`; the URL is `http://<host>/internship_api/index.php`.
-Current PC: database `internship_db` is imported (13 tables, `api_tokens` dropped) and `http://localhost/internship_api/index.php/health`
+Current PC: database `internship_db` is imported (14 tables: `api_tokens` dropped, `announcements` → `posts`, new `interactions`) and `http://localhost/internship_api/index.php/health`
 returns `"database":"OK"`.
 
 - **UI language: English only. Reply to the developer in Somali.** (SPEC section 6: every visible text — labels, buttons, validation, snackbars, dialogs, notifications, mock data, API messages, certificate PDF — is clear professional English; keep Somali person, company and city names.)
 - Frontend: `mobile_app/`
-- Backend: `backend/` (served as `C:\xampp\htdocs\internship_api`) — **only touch the PHP backend when the user asks.** Every SPEC §5 endpoint is implemented (PHP 8.0, MariaDB `internship_db`, all 13 tables; full DB in `database/internship_db_backup.sql`, schema also in `database/02_full_schema.sql`): `backend/core/jwt.php` (HS256 JWT, plain PHP), `backend/core/helpers.php` (stateless JWT auth + 3 roles, `store_upload`, `media_url`/`add_urls`, `notify` with ref_id, invalid JSON → 422), `backend/core/builders.php` (= same JSON keys as the mock), `backend/core/approvals.php`, `db_tx`; `backend/routes/` auth, uploads, dashboard, categories, internships, applications, progress, placements, approvals, announcements, coordinator, health. DB settings: `backend/config/config.php` (env vars `DB_HOST/DB_PORT/DB_NAME/DB_USER/DB_PASS`, XAMPP defaults root / empty password — never commit a real password).
+- Backend: `backend/` (served as `C:\xampp\htdocs\internship_api`) — **only touch the PHP backend when the user asks.** Every SPEC §5 endpoint is implemented (PHP 8.0, MariaDB `internship_db`, all 14 tables; full DB in `database/internship_db_backup.sql`, schema also in `database/02_full_schema.sql`): `backend/core/jwt.php` (HS256 JWT, plain PHP), `backend/core/helpers.php` (stateless JWT auth + 3 roles, `store_upload`, `media_url`/`add_urls`, `notify` with ref_id, invalid JSON → 422), `backend/core/builders.php` (= same JSON keys as the mock), `backend/core/approvals.php`, `db_tx`; `backend/routes/` auth, uploads, dashboard, categories, internships, applications, progress, placements, approvals, posts, coordinator, health. DB settings: `backend/config/config.php` (env vars `DB_HOST/DB_PORT/DB_NAME/DB_USER/DB_PASS`, XAMPP defaults root / empty password — never commit a real password).
   **Auth = stateless JWT** (no token table): payload `{sub, role, iat, exp}`, 7 days (`token_days`); secret `jwt_secret` in
   `backend/config.local.php` (git-ignored, auto-created on first request, template `config.local.example.php` — never commit it);
   every request reloads the account → blocked/deleted/bad/expired token = 401 "Session expired, please sign in again".
   App: any 401 → token cleared, screens closed, snackbar, Login (`AuthProvider.onSessionExpired`, wired in `main.dart`, `rootNavigatorKey`).
+  **Posts** (Facebook-style, replaced Announcements; `backend/routes/posts.php`, rules in SPEC §4): table `posts` (API key `text` = column
+  `body`) + `interactions` (like/love/care/comment/follow). Only the post's coordinator edits/pins/deletes; one reaction per user per post
+  (same type = remove, other = replace); followers in the audience are notified of new posts; reactions = ONE grouped notification per post.
   The old v1 routes (`legacy_v1/`) were not loaded and are not in the repo. `database/internship_db.sql` is the OLD v1 dump (contains DROP DATABASE) — never import it.
-- Uploads: `backend/uploads/{avatars,covers,logos,cv,internships,announcements,reports}/` (random file names, images jpg/png/webp ≤ 5 MB, PDF ≤ 10 MB, old file deleted on replace; `uploads/.htaccess` blocks scripts). Git keeps only `.htaccess` and each folder's `.gitkeep` — uploaded files are ignored. DB stores `uploads/...` paths; responses add full URLs in `*_url` keys built from the request host.
+- Uploads: `backend/uploads/{avatars,covers,logos,cv,internships,posts,reports}/` (random file names, images jpg/png/webp ≤ 5 MB, PDF ≤ 10 MB, old file deleted on replace; `uploads/.htaccess` blocks scripts). Git keeps only `.htaccess` and each folder's `.gitkeep` — uploaded files are ignored. DB stores `uploads/...` paths; responses add full URLs in `*_url` keys built from the request host.
 - **Real API is the default.** Server URL is a runtime setting (`mobile_app/lib/services/server_config.dart`, shared_preferences keys `server_url`, `use_mock_data`; default `AppConfig.defaultBaseUrl` in `mobile_app/lib/config.dart`, currently `http://192.168.10.115/internship_api/index.php`): Settings → Server URL (also a link on Login) with **Test connection** (GET /health) and a **Demo mode** switch (in-memory mock). Tests set `use_mock_data: true`.
 - API workflow test (from the repo root, Git Bash): `bash mobile_app/tools/api_workflow_test.sh` (curl against the real DB, cleans up after itself; uses `C:\xampp\htdocs\internship_api\uploads` = the junction).
 - Flutter SDK: **Flutter 3.50.1** (Dart 3.14) is on PATH — use plain `flutter` / `dart`. Run them inside `mobile_app/`.
@@ -48,7 +51,7 @@ returns `"database":"OK"`.
 |---|---|---|---|
 | `student` | Student | yes → `pending` until coordinator verifies | search, save, apply, interview, weekly progress reports, evaluation, certificate PDF |
 | `company` | Company | yes → `pending` until coordinator approves | post vacancies, applicant pipeline, schedule interviews, select interns, review reports, evaluate |
-| `coordinator` | Coordinator (`AppConfig.agencyName`, default "Placement Agency") | no — seeded only | verify students/companies, approve placements, monitor, categories, announcements, certificates, reports |
+| `coordinator` | Coordinator (`AppConfig.agencyName`, default "Placement Agency") | no — seeded only | verify students/companies, approve placements, monitor, categories, posts (Facebook-style), certificates, reports |
 
 `pending` users can log in but see a banner and cannot act (student can't apply, company can't post). `blocked` users cannot log in.
 
@@ -69,7 +72,8 @@ New endpoint? Add it to SPEC section 5, `mock_backend.dart` and `repository.dart
 config.dart                 AppConfig: baseUrl / useMockData (read from ServerConfig at runtime), defaultBaseUrl, agencyName, appName, version
 main.dart                   ServerConfig.load() → MultiProvider (Auth + Theme) → Splash (~1 s, tap to skip) → RootGate (by role)
 models/models.dart          tables (Coordinator, Student, Company, Category, Internship, Application, Placement,
-                            ProgressReport, Evaluation, SavedInternship, AppNotification, Announcement) + AppUser
+                            ProgressReport, Evaluation, SavedInternship, AppNotification, Post/PostPage/PostComment/PostReaction/PersonRef,
+                            CoordinatorPublic) + AppUser
 services/api_service.dart   HTTP + Bearer token + multipart `upload()` (field `file`); routes to MockBackend in Demo mode (~400 ms delay)
 services/server_config.dart Server URL + Demo mode (shared_preferences), normalize(), media(url, path), test() via GET /health
 services/mock_backend.dart  in-memory fake of every SPEC endpoint + rules;  mock_seed.dart = SPEC section 8 seed
@@ -94,12 +98,15 @@ widgets/skeleton.dart       Shimmer + skeletons;  widgets/app_avatar.dart  AppAv
 widgets/media.dart          AppImage (cached network / local file, shimmer + error placeholder), showImageViewer, mediaImageProvider
 widgets/profile_header.dart ProfileHeader (Facebook-style cover + overlapping avatar + camera badge + Change cover), ProfileSection
 widgets/charts.dart         fl_chart: ChartCard, SimpleBarChart, DonutChart, TrendLineChart;  widgets/evaluation_sheet.dart  5 sliders + recommendation
+widgets/post_widgets.dart   PostCard (reactions, long-press picker, owner menu), CommentsPanel / showCommentsSheet, showReactionsSheet,
+                            PostFeed (paginated, AutoRefresh), LatestPostBanner, ReactionStyle/ReactionIcon;  VerifiedBadge is in common.dart
 widgets/approval_widgets.dart  askNote dialog, ApprovalTile, MyApprovalsCard (GET /my/approvals);  widgets/placement_widgets.dart  PlacementCard, showEditPlacementSheet
 screens/placements/         placement_detail_screen (shared: coordinator + company)
 screens/splash_screen.dart
 screens/auth/               login (role selector + test-account chips + Server link), register_student / register_company (steppers)
-screens/common/             notifications, announcements (+ image), profile, edit_profile, change_password, settings, server_settings, about
-screens/profiles/           student_profile_screen (company: own applicants, coordinator), company_profile_screen (company page + open internships)
+screens/common/             notifications, posts_screen (PostsScreen feed, PostFormScreen, PostDetailScreen), profile, edit_profile, change_password, settings, server_settings, about
+screens/profiles/           student_profile_screen (company: own applicants, coordinator), company_profile_screen (company page + open internships),
+                            coordinator_profile_screen (public coordinator profile: badge, bio, followers, Follow, posts)
 screens/student/            student_shell, home_tab, explore_tab, category_screen, internship_detail_screen, apply_sheet,
                             saved_screen, applications_tab, my_internship_tab, placement_view, report_form_screen, cv_screen
 screens/company/            company_shell, company_dashboard_tab, vacancies_tab, vacancy_form_screen, vacancy_detail_screen,
@@ -120,7 +127,7 @@ screens/coordinator/        coordinator_shell (+ drawer: Students, Companies, Ca
 - `student2@` … `student10@internship.so` / `password123` — student2 has pending/interview/shortlisted applications
 - `pending.student@internship.so` (pending) · `blocked.student@internship.so` (blocked, cannot log in)
 - `company@internship.so` (Geeska Tech) … `company5@internship.so` / `password123` · `pending.company@internship.so` (pending)
-- 8 categories, 6 companies, 12 students, 15 internships (3 featured, 1 expired, 1 closed), 4 placements, 3 announcements.
+- 8 categories, 6 companies, 12 students, 15 internships (3 featured, 1 expired, 1 closed), 4 placements, 3 posts (+ reactions, comments, follows).
 Mock data resets every time the app restarts. Tests: `mobile_app/test/widget_test.dart` (business rules), `mobile_app/test/ui_smoke_test.dart` (every screen at 360 px, text ×1.3, light/dark).
 
 ## Design rules (SPEC section 6)

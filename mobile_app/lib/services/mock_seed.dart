@@ -24,6 +24,7 @@ extension _Seed on MockBackend {
         'phone': '+252 61 500 1001',
         'password': 'admin123',
         'position': 'Placement Coordinator',
+        'bio': 'Helping students find the right internship and companies find great interns. Follow for news, workshops and deadlines.',
         'photo': null,
         'status': 'active',
         'created_at': at(400),
@@ -35,6 +36,7 @@ extension _Seed on MockBackend {
         'phone': '+252 61 500 1002',
         'password': 'admin123',
         'position': 'Monitoring Officer',
+        'bio': 'I monitor ongoing placements and weekly reports. Reminders for companies and interns are posted here.',
         'photo': null,
         'status': 'active',
         'created_at': at(380),
@@ -440,8 +442,8 @@ extension _Seed on MockBackend {
       {'id': 4, 'student_id': 2, 'internship_id': 2, 'created_at': at(6)},
     ]);
 
-    // ---------------- announcements (3) ----------------
-    announcements.addAll([
+    // ---------------- posts (3; the former announcements) ----------------
+    posts.addAll([
       {
         'id': 1,
         'coordinator_id': 1,
@@ -471,6 +473,37 @@ extension _Seed on MockBackend {
       },
     ]);
 
+    for (final p in posts) {
+      p['image'] = null;
+      p['updated_at'] = p['created_at'];
+    }
+
+    // ---------------- interactions: follows, reactions, comments ----------------
+    var iid = 0;
+    void ia(String type, String userType, int userId, {int? post, int? coordinator, String? text, int daysAgo = 0, int hour = 12}) =>
+        interactions.add({
+          'id': ++iid,
+          'type': type,
+          'user_type': userType,
+          'user_id': userId,
+          'post_id': post,
+          'coordinator_id': coordinator,
+          'comment_text': text,
+          'created_at': at(daysAgo, hour),
+          'updated_at': at(daysAgo, hour),
+        });
+    ia('follow', 'student', 1, coordinator: 1, daysAgo: 30); // Hodan follows Ilhan
+    ia('follow', 'student', 2, coordinator: 1, daysAgo: 20);
+    ia('follow', 'company', 1, coordinator: 2, daysAgo: 15); // Geeska Tech follows Abdiqani
+    ia('like', 'student', 1, post: 1, daysAgo: 1, hour: 9);
+    ia('love', 'student', 2, post: 1, daysAgo: 1, hour: 10);
+    ia('care', 'company', 1, post: 1, daysAgo: 1, hour: 11);
+    ia('like', 'student', 3, post: 2, daysAgo: 3, hour: 9);
+    ia('like', 'company', 1, post: 3, daysAgo: 5, hour: 10);
+    ia('comment', 'student', 1, post: 1, text: 'Thank you! My CV is ready.', daysAgo: 1, hour: 9);
+    ia('comment', 'student', 2, post: 2, text: 'Will the workshop be recorded?', daysAgo: 3, hour: 13);
+    ia('comment', 'coordinator', 1, post: 2, text: 'Yes, the slides will be shared here afterwards.', daysAgo: 3, hour: 14);
+
     // ---------------- notifications ----------------
     var nid = 0;
     void n(String type, int userId, String title, String msg, String kind, int daysAgo, {bool read = false, int hour = 9}) =>
@@ -486,7 +519,7 @@ extension _Seed on MockBackend {
         });
     // student 1 (Hodan)
     n('student', 1, 'Report needs revision', 'Week 4: Please describe the tasks you completed in more detail.', 'progress', 0, hour: 0);
-    n('student', 1, 'New announcement', 'Welcome to the new internship season!', 'announcement', 1, hour: 8);
+    n('student', 1, 'New post from Ilhan Abdullahi Nur', 'Welcome to the new internship season!', 'post', 1, hour: 8);
     n('student', 1, 'Report approved', 'Week 3: approved', 'progress', 12, read: true);
     n('student', 1, 'Coordinator comment', 'Week 2: Good progress, keep it up.', 'progress', 20, read: true);
     n('student', 1, 'Placement approved!', 'Your internship "Software Developer Intern" has started.', 'placement', 36, read: true);

@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS coordinators (
   phone VARCHAR(30) NULL,
   password_hash VARCHAR(255) NOT NULL,
   position VARCHAR(100) NULL,
+  bio TEXT NULL COMMENT 'shown on the public coordinator profile',
   photo VARCHAR(255) NULL COMMENT 'profile picture path',
   cover_photo VARCHAR(255) NULL COMMENT 'Facebook-style cover path',
   status ENUM('active','blocked') NOT NULL DEFAULT 'active',
@@ -218,7 +219,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   user_id INT NOT NULL,
   title VARCHAR(150) NOT NULL,
   message TEXT NOT NULL,
-  type ENUM('application','placement','progress','evaluation','account','announcement') NOT NULL DEFAULT 'account',
+  type ENUM('application','placement','progress','evaluation','account','post') NOT NULL DEFAULT 'account',
   ref_id INT NULL COMMENT 'id of the related record',
   is_read TINYINT(1) NOT NULL DEFAULT 0,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -226,17 +227,38 @@ CREATE TABLE IF NOT EXISTS notifications (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------
--- 12. ANNOUNCEMENTS (already created) – add foreign key + image
+-- 12. POSTS (already created; the former announcements) – add foreign key + image
 -- ---------------------------------------------------------------
-ALTER TABLE announcements
-  ADD COLUMN image VARCHAR(255) NULL COMMENT 'optional banner image' AFTER body,
-  ADD CONSTRAINT fk_announcement_coordinator FOREIGN KEY (coordinator_id) REFERENCES coordinators(id) ON DELETE CASCADE;
+ALTER TABLE posts
+  ADD COLUMN image VARCHAR(255) NULL COMMENT 'optional post image' AFTER body,
+  ADD CONSTRAINT fk_post_coordinator FOREIGN KEY (coordinator_id) REFERENCES coordinators(id) ON DELETE CASCADE;
 
 -- ---------------------------------------------------------------
 -- 13. APPROVALS (already created) – add foreign key
 -- ---------------------------------------------------------------
 ALTER TABLE approvals
   ADD CONSTRAINT fk_approval_reviewer FOREIGN KEY (reviewed_by) REFERENCES coordinators(id) ON DELETE SET NULL;
+
+-- ---------------------------------------------------------------
+-- 14. INTERACTIONS – reactions (like/love/care) and comments on posts,
+--     follows of coordinators (post_id NULL, coordinator_id set)
+-- ---------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS interactions (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  type ENUM('like','love','care','comment','follow') NOT NULL,
+  user_type ENUM('student','company','coordinator') NOT NULL,
+  user_id INT NOT NULL,
+  post_id INT NULL COMMENT 'posts.id (NULL for follow)',
+  coordinator_id INT NULL COMMENT 'coordinators.id (follow only)',
+  comment_text TEXT NULL COMMENT 'comment only',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_interaction_post (post_id, type),
+  INDEX idx_interaction_coordinator (coordinator_id, type),
+  INDEX idx_interaction_user (user_type, user_id),
+  CONSTRAINT fk_interaction_post FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE,
+  CONSTRAINT fk_interaction_coordinator FOREIGN KEY (coordinator_id) REFERENCES coordinators(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- =====================================================================
 --  SEED DATA
@@ -246,9 +268,9 @@ ALTER TABLE approvals
 --  student@internship.so / password123
 --  company@internship.so / password123
 -- =====================================================================
-INSERT INTO coordinators (id, full_name, email, phone, password_hash, position, status) VALUES
- (1, 'Alta', 'alta@gmail.com', '+252610000001', '$2y$10$jeVovp1uDCsjhi5pMStpjOZAUJY7Oj9w74w5w2p8iq8Fq6d8U3CaK', 'Placement Coordinator', 'active'),
- (2, 'Ilhan Abdullahi Nur', 'coordinator@agency.so', '+252610000002', '$2y$10$5y8O64rbGva/bT4MyhmcfOfyYiDbtQCWwn.l0E4kyF/NoS.8IwW9W', 'Senior Placement Officer', 'active');
+INSERT INTO coordinators (id, full_name, email, phone, password_hash, position, bio, status) VALUES
+ (1, 'Alta', 'alta@gmail.com', '+252610000001', '$2y$10$jeVovp1uDCsjhi5pMStpjOZAUJY7Oj9w74w5w2p8iq8Fq6d8U3CaK', 'Placement Coordinator', 'Placement coordinator at the agency. I verify students and companies and approve internship placements.', 'active'),
+ (2, 'Ilhan Abdullahi Nur', 'coordinator@agency.so', '+252610000002', '$2y$10$5y8O64rbGva/bT4MyhmcfOfyYiDbtQCWwn.l0E4kyF/NoS.8IwW9W', 'Senior Placement Officer', 'Helping students find the right internship and companies find great interns. Follow for news, workshops and deadlines.', 'active');
 
 INSERT INTO students (id, full_name, email, phone, password_hash, gender, institution, faculty, department, level, gpa, skills, bio, status) VALUES
  (1, 'Alta', 'alta@gmail.com', '+252610000003', '$2y$10$jeVovp1uDCsjhi5pMStpjOZAUJY7Oj9w74w5w2p8iq8Fq6d8U3CaK', NULL, 'University of Somalia', 'Faculty of Computing', 'Computer Science', 4, 3.50, 'Flutter, PHP, MySQL', 'Final-year computer science student.', 'verified'),
@@ -274,5 +296,11 @@ INSERT INTO approvals (entity_type, entity_id, status, note, reviewed_by, review
  ('company', 1, 'approved', 'Seed account', 1, NOW()),
  ('company', 2, 'approved', 'Company verified', 2, NOW());
 
-INSERT INTO announcements (coordinator_id, title, body, audience, is_pinned) VALUES
- (2, 'Welcome to the new internship season!', 'New internship opportunities have been posted. Complete your profile and upload your CV to apply.', 'all', 1);
+INSERT INTO posts (id, coordinator_id, title, body, audience, is_pinned) VALUES
+ (1, 2, 'Welcome to the new internship season!', 'New internship opportunities have been posted. Complete your profile and upload your CV to apply.', 'all', 1);
+
+-- Hodan follows Ilhan, likes and comments on the welcome post
+INSERT INTO interactions (type, user_type, user_id, post_id, coordinator_id, comment_text) VALUES
+ ('follow',  'student', 2, NULL, 2, NULL),
+ ('like',    'student', 2, 1, NULL, NULL),
+ ('comment', 'student', 2, 1, NULL, 'Thank you! My CV is ready.');

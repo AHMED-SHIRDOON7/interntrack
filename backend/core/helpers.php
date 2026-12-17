@@ -221,12 +221,12 @@ function issue_token(string $type, int $id): string
 }
 
 // ---------------------------------------------------------------
-//  Files: uploads/{avatars|covers|logos|cv|internships|announcements|reports}/
+//  Files: uploads/{avatars|covers|logos|cv|internships|posts|reports}/
 //  The DB keeps the relative path ('uploads/avatars/ab12....jpg');
 //  responses add a full URL in "<key>_url" built from the request host,
 //  so a phone on Wi-Fi gets http://<laptop-ip>/internship_api/uploads/...
 // ---------------------------------------------------------------
-const UPLOAD_FOLDERS = ['avatars', 'covers', 'logos', 'cv', 'internships', 'announcements', 'reports'];
+const UPLOAD_FOLDERS = ['avatars', 'covers', 'logos', 'cv', 'internships', 'posts', 'reports'];
 
 /** Keys that hold a file path; every builder adds "<key>_url" for them. */
 const FILE_KEYS = ['photo', 'cover_photo', 'logo', 'cv_file', 'cover_image', 'image', 'attachment',

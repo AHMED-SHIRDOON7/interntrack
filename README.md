@@ -10,7 +10,7 @@ approves placements and monitors weekly progress reports, evaluations and certif
 |---|---|
 | Mobile app | Flutter 3.44 (Dart 3) · provider · http · fl_chart · pdf / printing · google_fonts (Poppins) |
 | Backend | PHP 8 REST API (no framework) on Apache (XAMPP) · stateless JWT auth (HS256, Bearer) |
-| Database | MySQL / MariaDB 10.4 · database `internship_db` (13 tables) |
+| Database | MySQL / MariaDB 10.4 · database `internship_db` (14 tables) |
 
 ## Roles
 
@@ -18,7 +18,7 @@ approves placements and monitors weekly progress reports, evaluations and certif
 |---|---|---|
 | Student | Yes (pending until the coordinator verifies) | search, save, apply, interviews, weekly progress reports, evaluation, certificate PDF |
 | Company | Yes (pending until the coordinator approves) | post vacancies, applicant pipeline, schedule interviews, select interns, review reports, evaluate |
-| Coordinator | No (seeded only) | verify students / companies, approve placements, monitor, categories, announcements, certificates, reports |
+| Coordinator | No (seeded only) | verify students / companies, approve placements, monitor, categories, Facebook-style posts, certificates, reports |
 
 ## Folder layout
 
@@ -72,7 +72,8 @@ environment variables `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`).
 **JWT secret:** login tokens are signed with `jwt_secret` from `backend/config.local.php` (never committed). It is created
 automatically with a random secret on the first API request; to set it yourself copy `backend/config.local.example.php` to
 `backend/config.local.php` and put a long random value in it (`php -r "echo bin2hex(random_bytes(64));"`).
-An older database that still has the `api_tokens` table: run `database/03_remove_api_tokens.sql`.
+Upgrading an older database (instead of importing the backup): run `database/03_remove_api_tokens.sql` and then
+`database/04_posts_interactions.sql` (announcements → posts, new `interactions` table, `coordinators.bio`).
 
 Check the API: http://localhost/internship_api/index.php/health should return `"success": true`.
 

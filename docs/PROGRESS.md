@@ -86,6 +86,13 @@ Resume from the first unticked item. Source of truth: `docs/SPEC.md`.
 - [x] tests: workflow test section 12 (no token, garbage, tampered payload/role, tampered signature, `alg: none`, expired with valid signature, blocked user → 401; blocked login → 403) → **73 passed, 0 failed**; `widget_test` "401 = session expired"; `flutter analyze` 0 issues; `flutter test` 28 passed
 - Note: stateless → a password change no longer signs out other devices (their token lasts until it expires, max 7 days); blocking still works immediately.
 
+## Stage 9 – Facebook-style Posts replace Announcements (17 Dec 2026)
+- [x] DB (still 14 tables): `database/04_posts_interactions.sql` run on the local DB — `announcements` → `posts` (rows / columns / image kept, title optional, FK + indexes renamed), new `interactions` (like / love / care / comment / follow, FKs with CASCADE, indexes (post_id, type), (coordinator_id, type)), `coordinators.bio`, notification type `announcement` → `post`; `01`/`02` schema + `internship_db_backup.sql` updated (fresh install and backup import both tested → 14 tables)
+- [x] PHP: `routes/posts.php` (feed with pagination, CRUD + pin owner-only, react toggle / replace in a transaction, reactions list, comments CRUD with permissions, public coordinator profile, follow toggle), builders `posts_json` (batched counts) / `comment_json` / `person_json`, `POST/DELETE /posts/{id}/image` (uploads/posts/), bio in PUT /profile, `verified: true` for coordinators; follower notifications on new posts, comment notification, ONE grouped reaction notification per post
+- [x] Mock backend + seed: same endpoints, rules and JSON keys (3 posts, reactions, comments, follows)
+- [x] App: Posts feed (drawer for every role, coordinator dashboard link, latest-post banner on student Home and company Dashboard), `PostCard` (avatar, name + blue badge, Follow, time, edited, audience, pinned chip, See more, image, reaction summary, comment count, Like with long-press picker, Comment, owner ⋮), comments sheet (edit / delete per rules), reactions sheet, `PostFormScreen`, `PostDetailScreen` (post notifications open it), `CoordinatorProfileScreen` (cover, photo, badge, position, bio, followers, posts, Follow / Following + their posts), bio in Edit profile, "View public profile" on the coordinator's Profile
+- [x] Tests: `widget_test` 4 new post tests (audience / pagination / owner-only, reactions + grouped notification, comments permissions, follow + follower notifications); `ui_smoke_test` posts feed, coordinator profile, post form, post detail + an interaction test (like, long-press picker → Love, add comment, follow) at 360 px, text ×1.3, light + dark → `flutter test` **32 passed**; workflow test section 13 → **155 passed, 0 failed**
+
 ## Automated workflow test (real API)
 `bash mobile_app/tools/api_workflow_test.sh` (Git Bash; Apache + MySQL running). It snapshots the DB, runs the steps below
 with curl, then deletes every row and uploaded file it created and restores the seed accounts' photos.
@@ -103,7 +110,8 @@ with curl, then deletes every row and uploaded file it created and restores the 
 10. Coordinator issues the certificate (ITP-YYYY-0001); student sees the certificate number
 11. New student + new company register (pending: cannot apply / post) → coordinator verifies / approves → status changes; photo / cover upload
 12. JWT security: `api_tokens` table gone; token = 3 parts, payload role/sub, 7 days; no token / garbage / tampered payload (role → coordinator) / tampered signature / `alg: none` / expired (correctly signed, exp in the past) → 401 "Session expired, please sign in again"; blocked user's token → 401 and login → 403; logout → 200
-13. Company + coordinator dashboards, reports summary (certificates = 1)
+13. Posts: follow toggle (coordinator 403, unknown 404), student / company cannot post (403), 422 for empty text / bad audience, students-only post → follower notified, non-follower company not; audience filtering (company 403 on the post, not in its feed), pagination, other coordinator cannot edit / pin / delete / change image (403), pin first + not "edited", edit, image upload; reactions: like → same type removes → love replaces (still one row per user), company 403, another coordinator reacts, ONE grouped reaction notification; comments: add (owner notified), company 403, empty 422, edit own, owner cannot edit others (403), other coordinator cannot delete (403), post owner deletes, author deletes own; bio + public profile (verified, is_following, posts by audience); delete post → reactions + comments cascade
+14. Company + coordinator dashboards, reports summary (certificates = 1)
 
 ## Manual test checklist (phone / emulator, real API)
 Before: XAMPP Apache + MySQL on; phone on the same Wi-Fi; Login → "Server: … · Change" → enter the laptop IP → **Test connection** → Save.
@@ -129,7 +137,7 @@ Before: XAMPP Apache + MySQL on; phone on the same Wi-Fi; Login → "Server: …
 - [ ] Approvals: approve the selected placement
 - [ ] Drawer → Students / Companies: search, filter, view profile, Verify / Approve, Block (confirm) / Unblock
 - [ ] Drawer → Categories: add (icon grid + colour), edit, deactivate, delete a used category → clear "used by N internship(s)" message
-- [ ] Drawer → Announcements: new with image, audience, pin; edit; delete
+- [ ] Drawer → Posts: composer card / New post with image, audience, pin; ⋮ edit, pin / unpin, delete own posts; another coordinator's post has no ⋮ menu
 - [ ] Drawer → Internships: star = Feature / Unfeature (company gets a notification)
 - [ ] Placements → completed + evaluated placement → Issue certificate
 - [ ] Reports: charts + Export PDF / Share
@@ -137,7 +145,9 @@ Before: XAMPP Apache + MySQL on; phone on the same Wi-Fi; Login → "Server: …
 **All roles**
 - [ ] After every action (add / edit / delete / approve / block / upload) the screen updates at once, and the list or dashboard behind it is already updated when going back
 - [ ] Student with an application (e.g. Interview) → internship detail: normal bottom bar, coloured status chip, "View application" opens the application
-- [ ] Dates of new rows (applications, reports, announcements, notifications) show the phone's local time
+- [ ] Dates of new rows (applications, reports, posts, comments, notifications) show the phone's local time
+- [ ] Posts as student / company: Follow on a card, Like (tap) and long-press → Love / Care, change and remove the reaction, open "N comments", add / edit / delete own comment, tap the coordinator → public profile → Following / Unfollow; a new post from a followed coordinator gives a notification that opens the post
+- [ ] Coordinator: notification "New reactions on your post" stays ONE row while several people react; delete any comment on own post; Edit profile → Bio → shown on the public profile
 - [ ] Login works for all 3 roles; Logout → Login screen; block a logged-in student from the coordinator account → on the student's next action: "Session expired, please sign in again" and the Login screen
 - [ ] Register a new student and a new company (pending banner) → coordinator verifies → they can act
 - [ ] Settings → Server URL → wrong IP → Test connection shows a clear error; Demo mode switch works offline

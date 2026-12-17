@@ -6,7 +6,7 @@ import '../models/models.dart';
 import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
 import '../screens/common/about_screen.dart';
-import '../screens/common/announcements_screen.dart';
+import '../screens/common/posts_screen.dart';
 import '../screens/common/notifications_screen.dart';
 import '../screens/common/profile_screen.dart';
 import '../screens/common/settings_screen.dart';
@@ -37,7 +37,7 @@ class DrawerLink {
 
 /// Shared layout for all 3 roles (SPEC section 6 "App shell"):
 /// AppBar (title + subtitle, bell badge, avatar menu) · bottom NavigationBar ·
-/// Drawer (gradient header, role menu, Announcements, Settings, dark mode, About, Logout).
+/// Drawer (gradient header, role menu, Posts, Settings, dark mode, About, Logout).
 class AppShell extends StatefulWidget {
   final List<ShellTab> tabs;
   final List<DrawerLink> drawerLinks;
@@ -273,12 +273,12 @@ class _AppDrawer extends StatelessWidget {
                       : null,
                   onTap: () => openPage(const NotificationsScreen()),
                 )),
-                // students & companies read announcements here (the coordinator manages them from its role menu)
+                // students & companies: Posts feed (the coordinator has it in its role menu)
                 if (!user.isCoordinator)
                   item(ListTile(
-                  leading: const Icon(Icons.campaign_outlined),
-                  title: const Text('Announcements'),
-                  onTap: () => openPage(const AnnouncementsScreen()),
+                  leading: const Icon(Icons.dynamic_feed_outlined),
+                  title: const Text('Posts'),
+                  onTap: () => openPage(const PostsScreen()),
                 )),
                 item(ListTile(
                   leading: const Icon(Icons.person_outline_rounded),

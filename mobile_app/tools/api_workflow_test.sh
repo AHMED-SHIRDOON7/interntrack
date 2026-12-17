@@ -34,12 +34,13 @@ reach() { local c; c=$(curl.exe -s -o /dev/null -w '%{http_code}' "$1"); check "
 login() { call POST /auth/login "" "{\"email\":\"$1\",\"password\":\"$2\",\"role\":\"$3\"}"; expect 200 "login $3 $1"; TOKEN=$(j data.token); }
 
 # ---------- snapshot (for cleanup) ----------
-TABLES="notifications approvals progress_reports evaluations placements saved_internships applications internships announcements categories students companies"
+TABLES="interactions notifications approvals progress_reports evaluations placements saved_internships applications internships posts categories students companies"
 declare -A START
 for t in $TABLES; do START[$t]=$($MYSQL -e "SELECT COALESCE(MAX(id),0)+1 FROM $t"); done
 SEED_STU=$($MYSQL -e "SELECT CONCAT_WS('|',IFNULL(photo,''),IFNULL(cover_photo,''),IFNULL(cv_file,'')) FROM students WHERE id=1")
 SEED_CO=$($MYSQL -e "SELECT CONCAT_WS('|',IFNULL(logo,''),IFNULL(cover_photo,'')) FROM companies WHERE id=1")
 SEED_K=$($MYSQL -e "SELECT CONCAT_WS('|',IFNULL(photo,''),IFNULL(cover_photo,'')) FROM coordinators WHERE id=1")
+SEED_BIO=$($MYSQL -e "SELECT IFNULL(HEX(bio),'') FROM coordinators WHERE id=1")
 find "$UPLOADS" -type f ! -name .htaccess | sort > "$WORK/files_before.txt"
 
 echo "== 0. Server";            call GET /health ""; expect 200 "health"; check "database" "$(j data.database)" OK
@@ -137,7 +138,85 @@ call GET /auth/me "$NS"; expect 401 "blocked user token"; check "401 message" "$
 call POST /auth/login "" '{"email":"wf.student@test.so","password":"secret123","role":"student"}'; expect 403 "blocked user cannot log in"
 call POST /auth/logout "$C"; expect 200 "logout (nothing stored server-side)"
 
-echo "== 13. Dashboards + reports"
+echo "== 13. Posts: coordinator-only, audience, reactions, comments, follow, notifications"
+login coordinator@agency.so admin123 coordinator; K2=$TOKEN          # coordinator 2 (owns seed post 1)
+nposts() { $MYSQL -e "SELECT COUNT(*) FROM notifications WHERE user_type='$1' AND user_id=$2 AND type='post' AND ref_id=$3 AND title LIKE '$4%'"; }
+# follow toggle (students / companies only)
+call POST /coordinators/1/follow "$K2"; expect 403 "coordinator cannot follow"
+call POST /coordinators/1/follow "$S"; expect 200 "student follows coordinator 1"; check "is_following" "$(j data.is_following)" true
+FC=$(j data.follower_count)
+call POST /coordinators/1/follow "$S"; expect 200 "student unfollows (toggle)"; check "is_following" "$(j data.is_following)" false
+check "follower_count -1" "$(j data.follower_count)" $((FC-1))
+call POST /coordinators/1/follow "$S"; expect 200 "student follows again"
+call POST /coordinators/999/follow "$S"; expect 404 "follow unknown coordinator"
+# coordinator-only actions
+call POST /posts "$S" '{"text":"Students cannot post"}'; expect 403 "student cannot post"
+call POST /posts "$C" '{"text":"Companies cannot post"}'; expect 403 "company cannot post"
+call POST /posts "$K" '{"text":""}'; expect 422 "empty post"
+call POST /posts "$K" '{"text":"x","audience":"nobody"}'; expect 422 "invalid audience"
+# create (students only) → follower notified, company not
+call POST /posts "$K" '{"text":"CV workshop on Thursday at 10:00 in the agency hall. All students are welcome.","title":"CV workshop","audience":"students"}'
+expect 201 "create students post"; PID=$(j data.id)
+check "author verified" "$(j data.coordinator.verified)" true; check "is_mine" "$(j data.is_mine)" true
+check "follower (student) notified" "$(nposts student 1 $PID 'New post from')" 1
+check "non-follower company not notified" "$(nposts company 1 $PID 'New post from')" 0
+# audience filtering
+call GET "/posts?per_page=50" "$S"; expect 200 "student feed"
+check "student sees it" "$(printf '%s' "$BODY" | $PHP -r '$d=json_decode(stream_get_contents(STDIN),true); echo in_array((int)$argv[1], array_column($d["data"]["items"],"id"))?"yes":"no";' $PID)" yes
+call GET "/posts?per_page=50" "$C"; expect 200 "company feed"
+check "company does not see it" "$(printf '%s' "$BODY" | $PHP -r '$d=json_decode(stream_get_contents(STDIN),true); echo in_array((int)$argv[1], array_column($d["data"]["items"],"id"))?"yes":"no";' $PID)" no
+call GET /posts/$PID "$C"; expect 403 "company opens students-only post"
+call GET "/posts?per_page=1&page=1" "$K2"; expect 200 "pagination"; check "per_page" "$(j data.per_page)" 1
+call GET "/posts?per_page=99" "$S"; expect 422 "per_page too large"
+# owner-only edit / pin / delete
+call PUT /posts/$PID "$K2" '{"text":"not mine"}'; expect 403 "other coordinator cannot edit"
+call POST /posts/$PID/pin "$K2"; expect 403 "other coordinator cannot pin"
+call DELETE /posts/$PID "$K2"; expect 403 "other coordinator cannot delete"
+call POST /posts/$PID/pin "$S"; expect 403 "student cannot pin"
+call POST /posts/$PID/pin "$K"; expect 200 "pin"; check "pinned" "$(j data.pinned)" true; check "pin is not an edit" "$(j data.edited)" false
+call GET "/posts?per_page=1" "$S"; check "pinned post first" "$(j data.items.0.id)" "$PID"
+call PUT /posts/$PID "$K" '{"text":"CV workshop moved to Friday at 10:00."}'; expect 200 "edit post"; check "edited" "$(j data.edited)" true
+up /posts/$PID/image "$K" img.png; expect 200 "post image"; reach "$(j data.image_url)" "post image_url"
+up /posts/$PID/image "$K2" img.png; expect 403 "other coordinator cannot change image"
+# reactions: toggle / replace / one per user
+call POST /posts/$PID/react "$S" '{"type":"angry"}'; expect 422 "invalid reaction"
+call POST /posts/$PID/react "$S" '{"type":"like"}'; expect 200 "like"; check "my_reaction" "$(j data.my_reaction)" like
+call POST /posts/$PID/react "$S" '{"type":"like"}'; expect 200 "same type again"; check "removed" "$(j message)" "Reaction removed"
+check "my_reaction null" "$(j data.my_reaction)" ""; check "count 0" "$(j data.reaction_count)" 0
+call POST /posts/$PID/react "$S" '{"type":"like"}'; expect 200 "like again"
+call POST /posts/$PID/react "$S" '{"type":"love"}'; expect 200 "replace like → love"; check "message" "$(j message)" "Reaction changed"
+check "my_reaction love" "$(j data.my_reaction)" love; check "still one reaction" "$(j data.reaction_count)" 1; check "love count" "$(j data.reactions.love)" 1
+check "one reaction row per user" "$($MYSQL -e "SELECT COUNT(*) FROM interactions WHERE post_id=$PID AND user_type='student' AND user_id=1 AND type IN ('like','love','care')")" 1
+call POST /posts/$PID/react "$C" '{"type":"like"}'; expect 403 "company cannot react to students post"
+call POST /posts/$PID/react "$K2" '{"type":"care"}'; expect 200 "another coordinator reacts"
+call GET /posts/$PID/reactions "$S"; expect 200 "reactions list"; check "reactions total" "$(j data.total)" 2
+check "reactions grouped in ONE notification" "$(nposts coordinator 1 $PID 'New reactions')" 1
+# comments
+call POST /posts/$PID/comments "$S" '{"text":"I will be there, thank you!"}'; expect 201 "student comments"; CM=$(j data.id)
+check "can_edit own" "$(j data.can_edit)" true
+check "post owner notified of comment" "$(nposts coordinator 1 $PID 'New comment')" 1
+call POST /posts/$PID/comments "$C" '{"text":"hi"}'; expect 403 "company cannot comment on students post"
+call POST /posts/$PID/comments "$S" '{"text":""}'; expect 422 "empty comment"
+call PUT /comments/$CM "$S" '{"text":"I will be there on Friday, thank you!"}'; expect 200 "edit own comment"
+call PUT /comments/$CM "$K" '{"text":"hack"}'; expect 403 "post owner cannot edit someone else's comment"
+call DELETE /comments/$CM "$K2" ; expect 403 "other coordinator cannot delete"
+call GET /posts/$PID/comments "$K"; expect 200 "comments list"; check "owner can delete" "$(j data.0.can_delete)" true
+call DELETE /comments/$CM "$K"; expect 200 "post owner deletes comment"
+call POST /posts/$PID/comments "$S" '{"text":"Second comment"}'; CM2=$(j data.id)
+call DELETE /comments/$CM2 "$S"; expect 200 "author deletes own comment"
+call GET /posts/$PID "$S"; check "comment_count" "$(j data.comment_count)" 0
+# public profile + bio
+call PUT /profile "$K" '{"bio":"Workflow test bio"}'; expect 200 "coordinator bio"; check "bio" "$(j data.bio)" "Workflow test bio"
+call GET /coordinators/1/public "$S"; expect 200 "public profile"
+check "verified" "$(j data.verified)" true; check "is_following" "$(j data.is_following)" true
+check "bio shown" "$(j data.bio)" "Workflow test bio"; check "has posts" "$( [ "$(j data.post_count)" -ge 1 ] && echo yes)" yes
+call GET /coordinators/1/public "$C"; check "company does not see the students post" "$(printf '%s' "$BODY" | $PHP -r '$d=json_decode(stream_get_contents(STDIN),true); echo in_array((int)$argv[1], array_column($d["data"]["posts"],"id"))?"yes":"no";' $PID)" no
+# delete → reactions + comments cascade
+call DELETE /posts/$PID "$K"; expect 200 "delete post"
+call GET /posts/$PID "$K"; expect 404 "deleted post"
+check "interactions cascaded" "$($MYSQL -e "SELECT COUNT(*) FROM interactions WHERE post_id=$PID")" 0
+
+echo "== 14. Dashboards + reports"
 call GET /dashboard "$C"; expect 200 "company dashboard"
 call GET /dashboard "$K"; expect 200 "coordinator dashboard"
 call GET /reports/summary "$K"; expect 200 "reports summary"; check "certificates" "$(j data.totals.certificates)" 1
@@ -147,7 +226,7 @@ echo "== Cleanup"
 for t in $TABLES; do $MYSQL -e "DELETE FROM $t WHERE id >= ${START[$t]}; ALTER TABLE $t AUTO_INCREMENT = ${START[$t]};"; done
 IFS='|' read -r a b c <<< "$SEED_STU"; $MYSQL -e "UPDATE students SET photo=NULLIF('$a',''), cover_photo=NULLIF('$b',''), cv_file=NULLIF('$c','') WHERE id=1"
 IFS='|' read -r a b <<< "$SEED_CO";  $MYSQL -e "UPDATE companies SET logo=NULLIF('$a',''), cover_photo=NULLIF('$b','') WHERE id=1"
-IFS='|' read -r a b <<< "$SEED_K";   $MYSQL -e "UPDATE coordinators SET photo=NULLIF('$a',''), cover_photo=NULLIF('$b','') WHERE id=1"
+IFS='|' read -r a b <<< "$SEED_K";   $MYSQL -e "UPDATE coordinators SET photo=NULLIF('$a',''), cover_photo=NULLIF('$b',''), bio=IF('$SEED_BIO'='', NULL, CONVERT(UNHEX('$SEED_BIO') USING utf8mb4)) WHERE id=1"
 find "$UPLOADS" -type f ! -name .htaccess | sort > "$WORK/files_after.txt"
 comm -13 "$WORK/files_before.txt" "$WORK/files_after.txt" | while read -r f; do rm -f "$f"; done
 rm -rf "$WORK"

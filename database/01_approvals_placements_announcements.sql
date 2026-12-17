@@ -1,4 +1,5 @@
--- InternTrack database - step 1: approvals, placements, announcements
+-- InternTrack database - step 1: approvals, placements, posts
+-- (posts = the former announcements table, renamed on 17 Dec 2026 - see 04_posts_interactions.sql)
 -- Executed in phpMyAdmin on 13 Dec 2026. Foreign keys to students, companies,
 -- internships, applications and coordinators are added in a later step,
 -- once those tables exist.
@@ -44,15 +45,16 @@ CREATE TABLE IF NOT EXISTS placements (
   INDEX idx_placement_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS announcements (
+CREATE TABLE IF NOT EXISTS posts (
   id INT AUTO_INCREMENT PRIMARY KEY,
   coordinator_id INT NOT NULL COMMENT 'coordinators.id',
-  title VARCHAR(150) NOT NULL,
-  body TEXT NOT NULL,
+  title VARCHAR(150) NULL COMMENT 'optional headline',
+  body TEXT NOT NULL COMMENT 'post text',
   audience ENUM('all','students','companies') NOT NULL DEFAULT 'all',
   is_pinned TINYINT(1) NOT NULL DEFAULT 0,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  INDEX idx_announcement_audience (audience),
-  INDEX idx_announcement_coordinator (coordinator_id)
+  INDEX idx_post_audience (audience),
+  INDEX idx_post_coordinator (coordinator_id),
+  INDEX idx_post_feed (is_pinned, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
