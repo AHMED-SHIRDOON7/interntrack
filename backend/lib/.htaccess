@@ -1,0 +1,2 @@
+# Third-party PHP libraries: loaded by index.php only, never served over HTTP
+Require all denied

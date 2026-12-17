@@ -9,4 +9,12 @@
 // =============================================================
 return [
     'jwt_secret' => 'CHANGE_ME_to_a_long_random_secret',
+
+    // Gmail SMTP for "Forgot password" codes (smtp.gmail.com:587, STARTTLS).
+    // mail_username = the Gmail address that sends the codes,
+    // mail_password = a Google App Password (Google Account -> Security -> 2-Step Verification -> App passwords),
+    //                 NOT the normal Gmail password.
+    'mail_username'  => 'your.address@gmail.com',
+    'mail_password'  => 'xxxx xxxx xxxx xxxx',
+    'mail_from_name' => 'InternTrack',
 ];

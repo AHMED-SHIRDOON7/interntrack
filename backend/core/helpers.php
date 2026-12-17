@@ -17,6 +17,27 @@ function config(): array
     return $c;
 }
 
+/** Local, git-ignored settings (backend/config.local.php): jwt_secret, mail_username, mail_password, mail_from_name. */
+function local_config(): array
+{
+    static $c = null;
+    if ($c === null) {
+        $file = __DIR__ . '/../config.local.php';
+        $c = is_file($file) ? require $file : [];
+        if (!is_array($c)) $c = [];
+    }
+    return $c;
+}
+
+/** Columns that never leave the server (password + reset code). */
+const PRIVATE_COLUMNS = ['password_hash', 'reset_code_hash', 'reset_expires', 'reset_attempts'];
+
+function hide_private(array $row): array
+{
+    foreach (PRIVATE_COLUMNS as $k) unset($row[$k]);
+    return $row;
+}
+
 // ---------------------------------------------------------------
 //  JSON responses
 // ---------------------------------------------------------------
@@ -179,13 +200,14 @@ function auth(array $roles = []): array
         $p = $token ? jwt_decode($token) : null;
         $type = $p['role'] ?? null;
         $id = $p['sub'] ?? null;
-        if (!is_string($type) || !in_array($type, ['student', 'company', 'coordinator'], true)
+        // A password-reset token (purpose "reset") is never a login token.
+        if (isset($p['purpose']) || !is_string($type) || !in_array($type, ['student', 'company', 'coordinator'], true)
             || !is_numeric($id) || (int) $id <= 0) {
             fail(401, SESSION_EXPIRED);
         }
         $row = db_one('SELECT * FROM ' . role_table($type) . ' WHERE id = ?', [(int) $id]);
         if (!$row || $row['status'] === 'blocked') fail(401, SESSION_EXPIRED);
-        unset($row['password_hash']);
+        $row = hide_private($row);
         $caller = ['type' => $type, 'id' => (int) $id, 'row' => $row];
     }
     if ($roles && !in_array($caller['type'], $roles, true)) {

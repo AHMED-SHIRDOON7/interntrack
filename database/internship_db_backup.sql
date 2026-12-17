@@ -172,6 +172,9 @@ CREATE TABLE `companies` (
   `logo` varchar(255) DEFAULT NULL COMMENT 'logo / profile picture path',
   `cover_photo` varchar(255) DEFAULT NULL COMMENT 'Facebook-style cover path',
   `status` enum('pending','approved','blocked') NOT NULL DEFAULT 'pending',
+  `reset_code_hash` varchar(255) DEFAULT NULL COMMENT 'password_hash of the 6-digit reset code',
+  `reset_expires` datetime DEFAULT NULL COMMENT 'reset code expiry (Mogadishu time)',
+  `reset_attempts` tinyint(4) NOT NULL DEFAULT 0 COMMENT 'wrong codes; 5 cancel the code',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -201,6 +204,9 @@ CREATE TABLE `coordinators` (
   `photo` varchar(255) DEFAULT NULL COMMENT 'profile picture path',
   `cover_photo` varchar(255) DEFAULT NULL COMMENT 'Facebook-style cover path',
   `status` enum('active','blocked') NOT NULL DEFAULT 'active',
+  `reset_code_hash` varchar(255) DEFAULT NULL COMMENT 'password_hash of the 6-digit reset code',
+  `reset_expires` datetime DEFAULT NULL COMMENT 'reset code expiry (Mogadishu time)',
+  `reset_attempts` tinyint(4) NOT NULL DEFAULT 0 COMMENT 'wrong codes; 5 cancel the code',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -364,6 +370,9 @@ CREATE TABLE `students` (
   `photo` varchar(255) DEFAULT NULL COMMENT 'profile picture path',
   `cover_photo` varchar(255) DEFAULT NULL COMMENT 'Facebook-style cover path',
   `status` enum('pending','verified','blocked') NOT NULL DEFAULT 'pending',
+  `reset_code_hash` varchar(255) DEFAULT NULL COMMENT 'password_hash of the 6-digit reset code',
+  `reset_expires` datetime DEFAULT NULL COMMENT 'reset code expiry (Mogadishu time)',
+  `reset_attempts` tinyint(4) NOT NULL DEFAULT 0 COMMENT 'wrong codes; 5 cancel the code',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

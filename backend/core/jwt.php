@@ -40,7 +40,9 @@ function jwt_secret(): string
         }
         $s = bin2hex(random_bytes(64));
         $php = "<?php\n// Local secrets - NEVER commit this file (it is in .gitignore).\n"
-             . "// Changing jwt_secret signs every user out.\nreturn [\n    'jwt_secret' => '" . $s . "',\n];\n";
+             . "// Changing jwt_secret signs every user out.\nreturn [\n    'jwt_secret' => '" . $s . "',\n\n"
+             . "    // Gmail SMTP for \"Forgot password\" codes: Gmail address + Google App Password\n"
+             . "    'mail_username'  => '',\n    'mail_password'  => '',\n    'mail_from_name' => 'InternTrack',\n];\n";
         if (@file_put_contents($file, $php, LOCK_EX) === false) {
             fail(500, 'Server setup: copy backend/config.local.example.php to backend/config.local.php and set jwt_secret');
         }

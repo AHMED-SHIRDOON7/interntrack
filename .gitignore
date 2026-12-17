@@ -45,3 +45,8 @@ backend/uploads/**
 !backend/uploads/*/
 !backend/uploads/.htaccess
 !backend/uploads/**/.gitkeep
+
+# ---------- Backend logs (mail errors, test-mode outbox): keep only the folder ----------
+backend/logs/*
+!backend/logs/.htaccess
+!backend/logs/.gitkeep

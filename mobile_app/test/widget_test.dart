@@ -372,4 +372,56 @@ void main() {
     expect(call('GET', '/coordinators/1/public', k1).body['data']['is_me'], true);
     expect(call('PUT', '/profile', k1, {'bio': 'New bio'}).body['data']['bio'], 'New bio');
   });
+
+  test('forgot password: same answer, 60 s limit, 5 wrong codes cancel, reset token is not a login token', () {
+    const answer = 'If this email is registered, a code has been sent';
+    MockResponse forgot(String email, String role) => call('POST', '/auth/forgot', null, {'email': email, 'role': role});
+    MockResponse verify(String code) =>
+        call('POST', '/auth/verify-code', null, {'email': 'company2@internship.so', 'role': 'company', 'code': code});
+
+    // unknown / blocked / wrong role: same answer, no code
+    for (final (e, r) in [('nobody@test.so', 'student'), ('blocked.student@internship.so', 'student'), ('student@internship.so', 'company')]) {
+      final res = forgot(e, r);
+      expect(res.statusCode, 200);
+      expect(res.body['message'], answer);
+      expect(api.lastResetCode, isNull);
+    }
+    expect(forgot('company2@internship.so', 'admin').statusCode, 422);
+    expect(forgot('company2@internship.so', 'company').body['message'], answer);
+    final code1 = api.lastResetCode!;
+    expect(RegExp(r'^\d{6}$').hasMatch(code1), true);
+    // max 1 code per 60 s
+    expect(forgot('company2@internship.so', 'company').body['message'], answer);
+    expect(api.lastResetCode, isNull);
+
+    final wrong = ((int.parse(code1) + 1) % 1000000).toString().padLeft(6, '0');
+    expect(verify('12ab').statusCode, 422);
+    for (var i = 1; i <= 4; i++) {
+      expect(verify(wrong).body['message'], 'Wrong code. ${5 - i} ${5 - i == 1 ? 'try' : 'tries'} left.');
+    }
+    expect(verify(wrong).body['message'], contains('Too many wrong tries'));
+    expect(verify(code1).statusCode, 422); // cancelled
+
+    // a new code (the cancelled one no longer blocks), right code → reset token, once
+    forgot('company2@internship.so', 'company');
+    final code2 = api.lastResetCode!;
+    final ok = verify(code2);
+    expect(ok.statusCode, 200);
+    final rt = ok.body['data']['reset_token'] as String;
+    expect(ok.body['data']['expires_in'], 600);
+    expect(verify(code2).statusCode, 422);
+
+    // the reset token is not a login token, and a login token cannot reset
+    expect(call('GET', '/auth/me', rt).statusCode, 401);
+    final login2 = login('company2@internship.so', 'company');
+    expect(call('POST', '/auth/reset', null, {'reset_token': login2, 'new_password': 'newpass123'}).statusCode, 422);
+    expect(call('POST', '/auth/reset', null, {'reset_token': rt, 'new_password': '12345'}).statusCode, 422);
+    final done = call('POST', '/auth/reset', null, {'reset_token': rt, 'new_password': 'newpass123'});
+    expect(done.statusCode, 200, reason: done.body['message']?.toString());
+    expect(done.body['data']['email'], 'company2@internship.so');
+    expect(call('POST', '/auth/reset', null, {'reset_token': rt, 'new_password': 'again123'}).statusCode, 422);
+
+    expect(call('POST', '/auth/login', null, {'email': 'company2@internship.so', 'password': 'password123', 'role': 'company'}).statusCode, 401);
+    login('company2@internship.so', 'company', 'newpass123');
+  });
 }

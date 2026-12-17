@@ -245,6 +245,52 @@ check "student progress → placement id" "$(nref student 1 progress)" "$P"
 check "company progress → placement id" "$(nref company 1 progress)" "$P"
 check "no notification without ref_id" "$($MYSQL -e "SELECT COUNT(*) FROM notifications WHERE ref_id IS NULL AND id >= ${START[notifications]}")" 0
 
+echo "== 17. Forgot password: 6-digit email code (TEST MODE: mails captured, none sent)"
+LOGS=/c/xampp/htdocs/internship_api/logs; FLAG=$LOGS/mail_test_mode; OUTBOX=$LOGS/mail_outbox.log
+touch "$FLAG"; trap 'rm -f "$FLAG"' EXIT   # test mode off again even if the script stops
+touch "$OUTBOX"; mails() { wc -l < "$OUTBOX" | tr -d ' '; }
+lastcode() { tail -1 "$OUTBOX" | $PHP -r '$m=json_decode(stream_get_contents(STDIN),true); echo $m["to"]===$argv[1]?$m["code"]:"";' "$1"; }
+FA="If this email is registered, a code has been sent"
+forgot() { call POST /auth/forgot "" "{\"email\":\"$1\",\"role\":\"$2\"}"; }
+verify() { call POST /auth/verify-code "" "{\"email\":\"wf.company@test.so\",\"role\":\"company\",\"code\":\"$1\"}"; }
+N0=$(mails)
+forgot nobody.unknown@test.so company; expect 200 "unknown email"; check "unknown email: same answer" "$(j message)" "$FA"
+forgot wf.student@test.so student;     expect 200 "blocked account"; check "blocked account: same answer" "$(j message)" "$FA"
+check "no mail for unknown / blocked" "$(mails)" "$N0"
+forgot wf.company@test.so company;     expect 200 "registered email"; check "registered email: same answer" "$(j message)" "$FA"
+check "one mail captured" "$(mails)" "$((N0+1))"; CODE1=$(lastcode wf.company@test.so)
+check "code is 6 digits" "$(printf '%s' "$CODE1" | grep -cE '^[0-9]{6}$')" 1
+check "mail text" "$(tail -1 "$OUTBOX" | grep -c "Your InternTrack code is $CODE1. It expires in 10 minutes. If you didn't ask for this, ignore this email.")" 1
+check "only the hash is stored" "$($MYSQL -e "SELECT reset_code_hash LIKE '\$2y\$%' AND reset_code_hash <> '$CODE1' AND reset_attempts = 0 AND reset_expires > NOW() + INTERVAL 9 MINUTE FROM companies WHERE id=$NCID")" 1
+forgot wf.company@test.so company; expect 200 "second request within 60 s"; check "max 1 code per 60 s (no new mail)" "$(mails)" "$((N0+1))"
+forgot wf.company@test.so admin; expect 422 "invalid role"
+WRONG=$(printf '%06d' $(( (10#$CODE1 + 1) % 1000000 )))
+for n in 1 2 3 4; do verify "$WRONG"; expect 422 "wrong code #$n"; done
+check "message after 4 wrong" "$(j message)" "Wrong code. 1 try left."
+check "attempts counted" "$($MYSQL -e "SELECT reset_attempts FROM companies WHERE id=$NCID")" 4
+verify "$WRONG"; expect 422 "wrong code #5 cancels the code"
+verify "$CODE1"; expect 422 "right code after cancel is refused"
+check "code cancelled in DB" "$($MYSQL -e "SELECT reset_code_hash IS NULL AND reset_expires IS NULL AND reset_attempts = 0 FROM companies WHERE id=$NCID")" 1
+forgot wf.company@test.so company; expect 200 "new code after cancel"; CODE2=$(lastcode wf.company@test.so)
+$MYSQL -e "UPDATE companies SET reset_expires = NOW() - INTERVAL 1 MINUTE WHERE id=$NCID"
+verify "$CODE2"; expect 422 "expired code fails"; check "expired message" "$(j message)" "This code has expired. Please ask for a new code."
+forgot wf.company@test.so company; expect 200 "new code after expiry"; CODE3=$(lastcode wf.company@test.so)
+verify "$CODE3"; expect 200 "right code → reset token"; RT=$(j data.reset_token)
+check "reset token: purpose reset, 10 min" "$($PHP -r '$p=json_decode(base64_decode(strtr(explode(".",$argv[1])[1],"-_","+/")),true); echo $p["purpose"].":".$p["role"].":".($p["exp"]-$p["iat"]);' "$RT")" "reset:company:600"
+verify "$CODE3"; expect 422 "a code works only once"
+call GET /auth/me "$RT"; expect 401 "reset token cannot call /auth/me"
+call GET /dashboard "$RT"; expect 401 "reset token cannot call /dashboard"
+call POST /auth/reset "" "{\"reset_token\":\"$NC\",\"new_password\":\"newpass123\"}"; expect 422 "login token cannot reset a password"
+call POST /auth/reset "" "{\"reset_token\":\"$RT\",\"new_password\":\"12345\"}"; expect 422 "new password min 6 characters"
+call POST /auth/reset "" "{\"reset_token\":\"$RT\",\"new_password\":\"newpass123\"}"; expect 200 "reset password"
+check "reset answer email" "$(j data.email)" wf.company@test.so
+call POST /auth/reset "" "{\"reset_token\":\"$RT\",\"new_password\":\"another123\"}"; expect 422 "reset token works only once"
+check "reset columns cleared" "$($MYSQL -e "SELECT reset_code_hash IS NULL AND reset_expires IS NULL AND reset_attempts = 0 FROM companies WHERE id=$NCID")" 1
+call POST /auth/login "" '{"email":"wf.company@test.so","password":"secret123","role":"company"}'; expect 401 "old password refused"
+login wf.company@test.so newpass123 company
+check "reset columns never in API answers" "$(j data.user.reset_code_hash)$(j data.user.reset_attempts)$(j data.user.password_hash)" ""
+rm -f "$FLAG" "$OUTBOX"
+
 # ---------- cleanup ----------
 echo "== Cleanup"
 for t in $TABLES; do $MYSQL -e "DELETE FROM $t WHERE id >= ${START[$t]}; ALTER TABLE $t AUTO_INCREMENT = ${START[$t]};"; done

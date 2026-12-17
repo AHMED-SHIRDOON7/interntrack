@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:internship_tracker/models/models.dart';
 import 'package:internship_tracker/providers/auth_provider.dart';
 import 'package:internship_tracker/providers/theme_provider.dart';
+import 'package:internship_tracker/screens/auth/forgot_password_screen.dart';
 import 'package:internship_tracker/screens/auth/login_screen.dart';
 import 'package:internship_tracker/screens/auth/register_company_screen.dart';
 import 'package:internship_tracker/screens/auth/register_student_screen.dart';
@@ -639,4 +640,90 @@ void main() {
     expect(find.text('Nabad Media House'), findsWidgets);
     await unmount(t);
   });
+
+  for (final dark in [false, true]) {
+    testWidgets('forgot password: email → 6 code boxes (paste, wrong code, resend) → new password → Login (dark: $dark)', (t) async {
+      SharedPreferences.setMockInitialValues({'use_mock_data': true});
+      await ServerConfig.load();
+      MockBackend.reset();
+      final auth = AuthProvider();
+      await t.runAsync(auth.init);
+      await pumpApp(t, auth, const LoginScreen(), dark: dark);
+
+      // the Company test-account chip selects the Company role and fills the email
+      final chip = find.widgetWithText(ActionChip, 'Company');
+      await t.ensureVisible(chip);
+      await t.tap(chip);
+      await wait(t, 300);
+      final link = find.byKey(const ValueKey('forgot-password'));
+      await t.ensureVisible(link);
+      await t.tap(link);
+      await wait(t, 600);
+      expect(find.byType(ForgotPasswordScreen), findsOneWidget);
+      expect(find.text('company@internship.so'), findsOneWidget); // email carried over
+      await t.ensureVisible(find.text('Send code'));
+      await t.tap(find.text('Send code'));
+      await wait(t, 1500);
+
+      // step 2: six boxes, countdown, resend locked for 60 s
+      expect(find.byType(ResetCodeScreen), findsOneWidget);
+      for (var i = 0; i < 6; i++) {
+        expect(find.byKey(ValueKey('code-box-$i')), findsOneWidget);
+      }
+      expect(find.textContaining('Code expires in 0'), findsOneWidget);
+      expect(find.textContaining('Resend code in'), findsOneWidget);
+      final code1 = MockBackend.instance.lastResetCode!;
+      expect(find.textContaining('Your code is $code1'), findsOneWidget); // Demo-mode hint
+
+      // a wrong code pasted into the first box → error, boxes cleared
+      final wrong = ((int.parse(code1) + 1) % 1000000).toString().padLeft(6, '0');
+      await t.enterText(find.byKey(const ValueKey('code-box-0')), wrong);
+      await wait(t, 1200);
+      expect(find.byKey(const ValueKey('reset-code-error')), findsOneWidget);
+      expect(find.textContaining('4 tries left'), findsOneWidget);
+
+      // typing one digit moves to the next box
+      await t.enterText(find.byKey(const ValueKey('code-box-0')), '7');
+      await t.pump();
+      expect(t.widget<TextField>(find.byKey(const ValueKey('code-box-1'))).focusNode!.hasFocus, true);
+
+      // after 60 s "Resend code" is enabled and sends a new code
+      await wait(t, 61000);
+      expect(find.text('Resend code'), findsOneWidget);
+      await t.ensureVisible(find.text('Resend code'));
+      await t.tap(find.text('Resend code'));
+      await wait(t, 1200);
+      // the mock's 60 s limit uses the real clock (the test clock is fake): the first code may still be the valid one
+      final code2 = MockBackend.instance.lastResetCode ?? code1;
+      expect(find.textContaining('Resend code in'), findsOneWidget);
+
+      // the right code pasted → step 3
+      await t.enterText(find.byKey(const ValueKey('code-box-0')), code2);
+      await wait(t, 1500);
+      expect(find.byType(NewPasswordScreen), findsOneWidget);
+      await wait(t, 5000); // let the "code sent" snackbar go: it covers the button at 360 px
+      await t.enterText(find.byType(TextFormField).at(0), 'newpass123');
+      await t.enterText(find.byType(TextFormField).at(1), 'newpass12');
+      await t.ensureVisible(find.text('Reset password'));
+      await t.tap(find.text('Reset password'));
+      await wait(t, 400);
+      expect(find.text('Passwords do not match'), findsOneWidget);
+      await t.enterText(find.byType(TextFormField).at(1), 'newpass123');
+      await t.ensureVisible(find.text('Reset password'));
+      await t.tap(find.text('Reset password'));
+      await wait(t, 1500);
+      expect(find.text('Password changed'), findsOneWidget);
+      await t.tap(find.text('Sign in').last);
+      await wait(t, 1200);
+
+      // back on Login with the email filled in; the new password works
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(find.byType(ForgotPasswordScreen), findsNothing);
+      expect(find.text('company@internship.so'), findsOneWidget);
+      final res = MockBackend.instance.handle(
+          'POST', '/auth/login', {}, {'email': 'company@internship.so', 'password': 'newpass123', 'role': 'company'}, null);
+      expect(res.statusCode, 200);
+      await unmount(t);
+    });
+  }
 }

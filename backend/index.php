@@ -23,6 +23,7 @@ require_once __DIR__ . '/core/Database.php';
 require_once __DIR__ . '/core/Router.php';
 require_once __DIR__ . '/core/builders.php';    // JSON builders (same keys as the mock backend)
 require_once __DIR__ . '/core/approvals.php';   // approval decisions shared by several routes
+require_once __DIR__ . '/core/mailer.php';      // Gmail SMTP (PHPMailer) for password-reset codes
 
 set_exception_handler(function (Throwable $e) {
     if ($e instanceof ApiError) json_error($e->getMessage(), $e->getCode() ?: 400);

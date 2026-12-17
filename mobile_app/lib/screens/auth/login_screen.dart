@@ -11,6 +11,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/ui.dart';
 import '../../widgets/common.dart';
 import '../common/server_settings_screen.dart';
+import 'forgot_password_screen.dart';
 import 'register_company_screen.dart';
 import 'register_student_screen.dart';
 
@@ -78,6 +79,23 @@ class _LoginScreenState extends State<LoginScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// "Forgot password?": uses the role selected above; comes back with the email when the password was changed.
+  Future<void> _forgot() async {
+    FocusScope.of(context).unfocus();
+    final role = _role;
+    final email = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => ForgotPasswordScreen(role: role, initialEmail: _email.text.trim())),
+    );
+    if (email == null || !mounted) return;
+    setState(() {
+      _role = role;
+      _email.text = email;
+      _password.clear();
+    });
+    showMsg(context, 'Password changed. Sign in with your new password.');
   }
 
   void _fill(String role, String email, String password) {
@@ -191,6 +209,14 @@ class _LoginScreenState extends State<LoginScreen> {
                               action: TextInputAction.done,
                               onSubmitted: (_) => _login(),
                               validator: (v) => V.required(v, 'Password'),
+                            ),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                key: const ValueKey('forgot-password'),
+                                onPressed: _forgot,
+                                child: const Text('Forgot password?', style: TextStyle(fontSize: 13)),
+                              ),
                             ),
                             Row(
                               children: [

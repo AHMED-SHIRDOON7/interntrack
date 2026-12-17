@@ -15,7 +15,7 @@ function latest_approval(string $type, int $entityId): ?array
 /** Student / company / coordinator row without the password + role (+ profile_completion, approval_status, approval_note). */
 function user_json(string $type, array $r): array
 {
-    unset($r['password_hash']);
+    $r = hide_private($r);
     $r = cast_row($r, ['level'], ['gpa']);
     $r['role'] = $type;
     if ($type === 'student') {
@@ -39,7 +39,7 @@ function student_json(array $s): array
 
 function company_json(array $c): array
 {
-    unset($c['password_hash']);
+    $c = hide_private($c);
     $c = cast_row($c);
     $c['open_internships'] = (int) db_value(
         "SELECT COUNT(*) FROM internships WHERE company_id = ? AND status = 'open' AND (deadline IS NULL OR deadline >= CURDATE())",

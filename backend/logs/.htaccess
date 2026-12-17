@@ -1,0 +1,2 @@
+# Server logs (mail errors, test-mode outbox): never served over HTTP
+Require all denied

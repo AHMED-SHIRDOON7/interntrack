@@ -33,6 +33,19 @@ class Repo {
     return (AppUser.fromJson(_map(res)), _msg(res));
   }
 
+  // ---------------- forgot password (6-digit e-mail code; no login token needed) ----------------
+  /// POST /auth/forgot — always the same message, registered or not.
+  static Future<String> forgotPassword(String email, String role) async =>
+      _msg(await _api.post('/auth/forgot', {'email': email, 'role': role}));
+
+  /// POST /auth/verify-code → the short-lived reset token (10 minutes, purpose "reset").
+  static Future<String> verifyResetCode(String email, String role, String code) async =>
+      _map(await _api.post('/auth/verify-code', {'email': email, 'role': role, 'code': code}))['reset_token'].toString();
+
+  /// POST /auth/reset → success message.
+  static Future<String> resetPassword(String resetToken, String newPassword) async =>
+      _msg(await _api.post('/auth/reset', {'reset_token': resetToken, 'new_password': newPassword}));
+
   static Future<String> changePassword(String current, String next) async =>
       _msg(await _api.put('/profile/password', {'current_password': current, 'new_password': next}));
 

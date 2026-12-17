@@ -1,3 +1,4 @@
+import 'dart:math';
 // =============================================================
 //  MOCK BACKEND  —  in-memory fake of the PHP REST API.
 //  Implements EVERY endpoint of docs/SPEC.md section 5 with the
@@ -112,6 +113,18 @@ class MockBackend {
   /// real API's stateless JWT (the server stores nothing).
   final Map<String, (String, int)> _tokens = {};
   int _tokenSeq = 0;
+
+  /// Password reset (SPEC §4 "Password reset"): 'role:id' → state. The real API keeps this in the
+  /// reset_code_hash / reset_expires / reset_attempts columns; here it never touches the user rows.
+  final Map<String, _ResetState> _resets = {};
+
+  /// Reset tokens (purpose "reset"): token → 'role:id'. Separate from [_tokens], so a reset token is
+  /// never a login token and a login token never resets a password.
+  final Map<String, String> _resetTokens = {};
+
+  /// Demo mode has no e-mail: the last code "sent" (shown on the code screen in Demo mode, used by tests).
+  String? lastResetCode;
+  final _rnd = Random.secure();
 
   final List<_Route> _routes = [];
 
@@ -656,6 +669,9 @@ class MockBackend {
       final c = r.auth();
       return _ok(_userJson(c.type, c.row));
     });
+    _route('POST', '/auth/forgot', _forgotPassword);
+    _route('POST', '/auth/verify-code', _verifyResetCode);
+    _route('POST', '/auth/reset', _resetPassword);
     _route('PUT', '/profile', _updateProfile);
     _route('PUT', '/profile/password', _changePassword);
     // ---------------- Uploads (PHP: multipart field `file`; mock: {"file": <local path>}) ----------------
@@ -1823,6 +1839,80 @@ class MockBackend {
     return _ok(_userJson(c.type, row), 'Profile updated');
   }
 
+  // ---------------- forgot password (6-digit code, SPEC §4 "Password reset") ----------------
+  static const _forgotAnswer = 'If this email is registered, a code has been sent';
+  static const _resetExpired = 'This reset session has expired. Please ask for a new code.';
+
+  (String, Row?) _resetAccount(_Req r) {
+    final role = r.str('role');
+    if (!['student', 'company', 'coordinator'].contains(role)) throw _HttpError(422, 'Invalid role');
+    final email = r.str('email').toLowerCase();
+    if (!_emailRe.hasMatch(email)) throw _HttpError(422, 'Please enter a valid email');
+    return (role, _table(role).where((u) => (u['email'] as String).toLowerCase() == email).firstOrNull);
+  }
+
+  MockResponse _forgotPassword(_Req r) {
+    r.require(['email', 'role']);
+    lastResetCode = null;
+    final (role, row) = _resetAccount(r);
+    // unknown or blocked account: the same answer, nothing sent
+    if (row == null || row['status'] == 'blocked') return _ok(null, _forgotAnswer);
+    final key = '$role:${row['id']}';
+    final st = _resets[key];
+    // max 1 code per 60 s
+    if (st != null && st.expires.difference(_now) > const Duration(minutes: 9)) return _ok(null, _forgotAnswer);
+    final code = _rnd.nextInt(1000000).toString().padLeft(6, '0');
+    _resets[key] = _ResetState(code, _now.add(const Duration(minutes: 10)));
+    lastResetCode = code;
+    return _ok(null, _forgotAnswer);
+  }
+
+  MockResponse _verifyResetCode(_Req r) {
+    r.require(['email', 'role', 'code']);
+    final (role, row) = _resetAccount(r);
+    final code = r.str('code').replaceAll(RegExp(r'\s'), '');
+    if (!RegExp(r'^\d{6}$').hasMatch(code)) throw _HttpError(422, 'Enter the 6-digit code');
+    final key = row == null ? '' : '$role:${row['id']}';
+    final st = _resets[key];
+    if (row == null || row['status'] == 'blocked' || st == null || st.code == null) {
+      throw _HttpError(422, 'This code is not valid. Please ask for a new code.');
+    }
+    if (!st.expires.isAfter(_now)) {
+      _resets.remove(key);
+      throw _HttpError(422, 'This code has expired. Please ask for a new code.');
+    }
+    if (st.code != code) {
+      st.attempts++;
+      if (st.attempts >= 5) {
+        _resets.remove(key);
+        throw _HttpError(422, 'Too many wrong tries. This code was cancelled, please ask for a new code.');
+      }
+      final left = 5 - st.attempts;
+      throw _HttpError(422, 'Wrong code. $left ${left == 1 ? 'try' : 'tries'} left.');
+    }
+    // the code is used up; the reset token works once, for 10 minutes
+    final token = 'reset.$key.${_now.millisecondsSinceEpoch}.${++_tokenSeq}';
+    _resets[key] = _ResetState(null, _now.add(const Duration(minutes: 10)))..token = token;
+    _resetTokens[token] = key;
+    return _ok({'reset_token': token, 'expires_in': 600}, 'Code confirmed. Choose a new password.');
+  }
+
+  MockResponse _resetPassword(_Req r) {
+    r.require(['reset_token', 'new_password']);
+    final token = r.str('reset_token');
+    final key = _resetTokens[token];
+    final st = key == null ? null : _resets[key];
+    if (key == null || st == null || st.token != token || !st.expires.isAfter(_now)) throw _HttpError(422, _resetExpired);
+    final parts = key.split(':');
+    final row = _find(_table(parts[0]), int.parse(parts[1]));
+    if (row == null || row['status'] == 'blocked') throw _HttpError(422, _resetExpired);
+    if (r.str('new_password').length < 6) throw _HttpError(422, 'Password must be at least 6 characters');
+    row['password'] = r.str('new_password');
+    _resets.remove(key);
+    _resetTokens.removeWhere((_, v) => v == key);
+    return _ok({'email': row['email'], 'role': parts[0]}, 'Password changed. You can now sign in.');
+  }
+
   MockResponse _changePassword(_Req r) {
     final c = r.auth();
     r.require(['current_password', 'new_password']);
@@ -2273,4 +2363,15 @@ class MockBackend {
       'monthly': monthly,
     });
   }
+}
+
+/// In-memory password-reset state of one account (mock of the reset_* columns).
+class _ResetState {
+  _ResetState(this.code, this.expires);
+
+  /// The 6-digit code, or null once it was confirmed (then [token] is the one-time reset token).
+  final String? code;
+  final DateTime expires;
+  int attempts = 0;
+  String? token;
 }

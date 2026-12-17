@@ -14,8 +14,8 @@ One Git repository: https://github.com/AHMED-SHIRDOON7/interntrack (**public** �
 ├── mobile_app/                Flutter app (run every flutter command from here)
 │   ├── lib/  test/  android/
 │   └── tools/api_workflow_test.sh
-├── backend/                   PHP REST API (index.php, .htaccess, config/, core/, routes/, uploads/, config.local.example.php)
-├── database/                  internship_db_backup.sql = full current DB (schema + seed) · 01_… / 02_full_schema.sql · 03_remove_api_tokens.sql · 04_posts_interactions.sql · internship_db.sql (OLD v1)
+├── backend/                   PHP REST API (index.php, .htaccess, config/, core/, routes/, lib/PHPMailer, logs/, uploads/, config.local.example.php)
+├── database/                  internship_db_backup.sql = full current DB (schema + seed) · 01_… / 02_full_schema.sql · 03_remove_api_tokens.sql · 04_posts_interactions.sql · 05_password_reset.sql · internship_db.sql (OLD v1)
 ├── docs/                      SPEC.md, PROGRESS.md
 ├── README.md                  setup on a new PC
 └── CLAUDE.md                  this file (mobile_app/CLAUDE.md only points here)
@@ -33,6 +33,13 @@ returns `"database":"OK"`.
   `backend/config.local.php` (git-ignored, auto-created on first request, template `config.local.example.php` — never commit it);
   every request reloads the account → blocked/deleted/bad/expired token = 401 "Session expired, please sign in again".
   App: any 401 → token cleared, screens closed, snackbar, Login (`AuthProvider.onSessionExpired`, wired in `main.dart`, `rootNavigatorKey`).
+  **Forgot password** (`backend/routes/password_reset.php`, rules in SPEC §4 "Password reset"): POST /auth/forgot (always the same answer,
+  1 code / 60 s) → /auth/verify-code (6 digits, 10 min, 5 wrong tries cancel; returns a reset JWT `purpose: "reset"`, 10 min, one use)
+  → /auth/reset. Columns `reset_code_hash` / `reset_expires` / `reset_attempts` on the 3 account tables (never returned: `hide_private()`).
+  Mail = PHPMailer src in `backend/lib/PHPMailer` (LGPL-2.1, no Composer) via Gmail SMTP 587 STARTTLS (`backend/core/mailer.php`);
+  `mail_username` / `mail_password` (Google App Password) / `mail_from_name` live in `backend/config.local.php` — never commit them.
+  Test mode: file `backend/logs/mail_test_mode` → nothing sent, mails in `backend/logs/mail_outbox.log` (`logs/` git-ignored, HTTP-denied).
+  A reset token is never accepted by `auth()`; a login token is never accepted by /auth/reset.
   **Posts** (Facebook-style, replaced Announcements; `backend/routes/posts.php`, rules in SPEC §4): table `posts` (API key `text` = column
   `body`) + `interactions` (like/love/care/comment/follow). Only the post's coordinator edits/pins/deletes; one reaction per user per post
   (same type = remove, other = replace); followers in the audience are notified of new posts; reactions = ONE grouped notification per post.
@@ -103,7 +110,8 @@ widgets/post_widgets.dart   PostCard (reactions, long-press picker, owner menu),
 widgets/approval_widgets.dart  askNote dialog, ApprovalTile, MyApprovalsCard (GET /my/approvals);  widgets/placement_widgets.dart  PlacementCard, showEditPlacementSheet
 screens/placements/         placement_detail_screen (shared: coordinator + company)
 screens/splash_screen.dart
-screens/auth/               login (role selector + test-account chips + Server link), register_student / register_company (steppers)
+screens/auth/               login (role selector + test-account chips + Server link + "Forgot password?"), forgot_password_screen (email → 6 code boxes → new password),
+                            register_student / register_company (steppers)
 screens/common/             notifications (+ notification_target: tap → the related screen), posts_screen (PostsScreen feed, PostFormScreen, PostDetailScreen), profile, edit_profile, change_password, settings, server_settings, about
 screens/profiles/           student_profile_screen (company: own applicants, coordinator), company_profile_screen (company page + open internships),
                             coordinator_profile_screen (public coordinator profile: badge, bio, followers, Follow, posts)
